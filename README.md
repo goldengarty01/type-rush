@@ -33,6 +33,9 @@ Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the
 - **Race:** a 3-2-1 countdown, then 40 seconds. Every correct letter moves your car forward. A mistake stalls you until you fix it. First to finish wins. If nobody finishes, the player furthest along wins.
 - **Money:** 1st place wins $100 and 2nd place $75. Paid only when 2+ players race. Solo races are practice.
 - **Garage:** buy cars from Rookie Hatch (free) up to Apex F1 ($1500). Cars are cosmetic, so speed comes only from typing.
+- **Practice** (from the home screen, no room needed):
+  - **Level practice:** 10 levels, from home-row words up to symbols and a two-paragraph endurance run. Each try gets a new random text. Reach the level's WPM and accuracy goal to pass; the first pass pays a reward ($10 up to $150) and unlocks the next level.
+  - **Your own paragraph:** paste any text up to 10,000 words and type it untimed, with no reward. Curly quotes, dashes and accents are turned into plain keyboard characters.
 - **Leaderboard:** this week's (Monday to Sunday) top drivers by money won, then wins, then best WPM.
 
 Player data is saved in `server/data/db.json`. Profiles are keyed by driver name, with no passwords.
@@ -41,7 +44,8 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
 
 - `shared/game.js`: rules, cars, games and themes (used by both server and client)
 - `shared/roomEngine.js`: rooms, race timer, results, anti-cheat. Run by the server, or by the host's browser in serverless mode
-- `shared/storeCore.js`: profiles, money, cars, weekly leaderboard
+- `shared/storeCore.js`: profiles, money, cars, practice levels and rewards, weekly leaderboard
+- `shared/paragraphs.js`: race paragraphs; `shared/levels.js`: the 10 practice levels and their random text
 - `server/`: Socket.IO game server and JSON file storage
 - `src/net.js`, `src/relay.js`: networking for server mode and serverless mode
 - `src/game/`: side-view perspective renderer, in metres. The camera stands beside the track, so farther lanes and scenery are smaller and scroll slower (parallax).
@@ -54,4 +58,4 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
   - `christmas.js`: Christmas track: snow, aurora, ice crystals, snowmen, fairy lights, trees whose bells change colour
   - `scene.js`: race simulation, camera, frame assembly
   - `audio.js`: all sound, synthesized live with the Web Audio API: an engine voice per car type, sleigh bells, hoof beats and Santa's laugh, track ambience, countdown beeps and cheers
-- `src/screens/`: Login, Home, Lobby, Race, Garage, Leaderboard
+- `src/screens/`: Login, Home, Lobby, Race, Practice, Garage, Leaderboard. Practice reuses the Race screen with a local solo room.

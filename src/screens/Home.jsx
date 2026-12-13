@@ -64,6 +64,31 @@ export default function Home({ profile, onCreate, onJoin, onNavigate, onLogout, 
             Switch driver
           </button>
         </section>
+
+        <section className="card practice-card">
+          <div>
+            <h3>Practice</h3>
+            <p className="muted small">Train on your own: no room needed.</p>
+          </div>
+          <div className="practice-options">
+            <button className="practice-option" onClick={() => onNavigate('practice-levels')}>
+              <span className="po-icon">🏁</span>
+              <span>
+                <strong>Level practice</strong>
+                <span className="muted small">
+                  10 levels with rewards · {profile.level || 0}/10 passed
+                </span>
+              </span>
+            </button>
+            <button className="practice-option" onClick={() => onNavigate('practice-custom')}>
+              <span className="po-icon">✍️</span>
+              <span>
+                <strong>Your own paragraph</strong>
+                <span className="muted small">Paste any text up to 10,000 words</span>
+              </span>
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   )

@@ -73,6 +73,11 @@ io.on('connection', (socket) => {
 
   socket.on('leaderboard:get', (_, cb) => ack(cb, store.weeklyLeaderboard()))
 
+  socket.on('practice:complete', (data, cb) => {
+    if (!socket.data.key) return ack(cb, { error: 'Not logged in' })
+    ack(cb, store.completeLevel(socket.data.key, data))
+  })
+
   socket.on('room:create', (_, cb) => {
     if (!socket.data.key) return ack(cb, { error: 'Not logged in' })
     ack(cb, engine.create(clientOf(socket)))

@@ -17,8 +17,14 @@ function missHint(miss) {
   return `Next key is ${keyName(expected)}, you pressed ${keyName(pressed)}`
 }
 
-export default function Race({ room, onLeave }) {
+/**
+ * The race screen. Multiplayer by default; with `practice` it runs a local solo
+ * room (no time limit) and reports progress through `onProgress`.
+ */
+export default function Race({ room, onLeave, myId = socket.id, onProgress = null, practice = null }) {
   const canvasRef = useRef(null)
+  const paraRef = useRef(null)
+  const idRef = useRef(myId)
   const roomRef = useRef(room)
   const posRef = useRef(0)
   const liveRef = useRef({})
@@ -30,8 +36,8 @@ export default function Race({ room, onLeave }) {
   const [soundOn, setSoundOn] = useState(soundEnabled)
 
   const para = room.paragraph || ''
-  const me = room.players.find((p) => p.id === socket.id)
-  const isHost = room.hostId === socket.id
+  const me = room.players.find((p) => p.id === myId)
+  const isHost = room.hostId === myId
   const sinceStart = now - room.startAt
   const phase =
     room.status === 'results' ? 'results' : sinceStart < 0 ? 'countdown' : now < room.endAt ? 'racing' : 'waiting'
@@ -39,6 +45,7 @@ export default function Race({ room, onLeave }) {
 
   useEffect(() => {
     roomRef.current = room
+    idRef.current = myId
     liveRef.current = { phase, finished, para }
   })
 
@@ -63,8 +70,21 @@ export default function Race({ room, onLeave }) {
 
   // send progress
   useEffect(() => {
-    if (room.status === 'racing' && pos > 0) socket.emit('race:progress', pos)
+    if (room.status !== 'racing' || pos === 0) return
+    if (onProgress) onProgress(pos, keys)
+    else socket.emit('race:progress', pos)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, room.status])
+
+  // long texts scroll so the cursor stays in view
+  useEffect(() => {
+    const box = paraRef.current
+    const cur = box?.querySelector('.cur')
+    if (!box || !cur || box.scrollHeight <= box.clientHeight) return
+    const lineH = parseFloat(getComputedStyle(box).lineHeight) || 30
+    const want = Math.max(0, (Math.round(cur.offsetTop / lineH) - 1) * lineH)
+    if (Math.abs(box.scrollTop - want) > 4) box.scrollTop = want
+  }, [pos, raceId])
 
   // Keys are read from the whole page, so nothing has to stay focused.
   // A wrong key is never accepted: the car just waits for the right one.
@@ -113,8 +133,8 @@ export default function Race({ room, onLeave }) {
         canvas.width = w
         canvas.height = h
       }
-      if (width && height) renderRace(ctx, scene, roomRef.current, socket.id, serverNow(), dt, width, height, dpr)
-      updateSound(scene, roomRef.current, socket.id, serverNow(), dt)
+      if (width && height) renderRace(ctx, scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
+      updateSound(scene, roomRef.current, idRef.current, serverNow(), dt)
       raf = requestAnimationFrame(loop)
     }
     unlockSound()
@@ -125,7 +145,7 @@ export default function Race({ room, onLeave }) {
     }
   }, [])
 
-  const elapsed = Math.min(RACE_SECONDS, Math.max(0, (finished ? me.finishedAt : sinceStart) / 1000))
+  const elapsed = Math.min(practice ? Infinity : RACE_SECONDS, Math.max(0, (finished ? me.finishedAt : sinceStart) / 1000))
   const wpm = elapsed > 0.5 ? Math.round(pos / 5 / (elapsed / 60)) : 0
   const accuracy = keys.total ? Math.round(((keys.total - keys.wrong) / keys.total) * 100) : 100
   const timeLeft = Math.max(0, Math.ceil((room.endAt - now) / 1000))
@@ -136,7 +156,7 @@ export default function Race({ room, onLeave }) {
           ? a.finishedAt - b.finishedAt
           : (b.finishedAt != null) - (a.finishedAt != null) || b.progress - a.progress,
       )
-      .findIndex((p) => p.id === socket.id) + 1
+      .findIndex((p) => p.id === myId) + 1
 
   let countdown = null
   if (phase === 'countdown') countdown = sinceStart < -3000 ? 'READY' : String(Math.ceil(-sinceStart / 1000))
@@ -152,8 +172,8 @@ export default function Race({ room, onLeave }) {
         </button>
         <div className="hud">
           <div className="hud-item">
-            <span className="hud-val">{phase === 'countdown' ? RACE_SECONDS : timeLeft}</span>
-            <span className="hud-label">sec</span>
+            <span className="hud-val">{practice ? Math.floor(elapsed) : phase === 'countdown' ? RACE_SECONDS : timeLeft}</span>
+            <span className="hud-label">{practice ? 'time' : 'sec'}</span>
           </div>
           <div className="hud-item">
             <span className="hud-val">{wpm}</span>
@@ -164,11 +184,20 @@ export default function Race({ room, onLeave }) {
             <span className="hud-label">accuracy</span>
           </div>
           <div className="hud-item">
-            <span className="hud-val">
-              {position ? ordinal(position) : '-'}
-              <small>/{room.players.length}</small>
-            </span>
-            <span className="hud-label">position</span>
+            {practice ? (
+              <>
+                <span className="hud-val">{Math.floor((pos / Math.max(1, para.length)) * 100)}%</span>
+                <span className="hud-label">done</span>
+              </>
+            ) : (
+              <>
+                <span className="hud-val">
+                  {position ? ordinal(position) : '-'}
+                  <small>/{room.players.length}</small>
+                </span>
+                <span className="hud-label">position</span>
+              </>
+            )}
           </div>
         </div>
         <div className="race-right">
@@ -195,7 +224,7 @@ export default function Race({ room, onLeave }) {
               <span className="mm-name">{p.name}</span>
               <div className="mm-bar">
                 <div
-                  className={`mm-dot ${p.id === socket.id ? 'me' : ''}`}
+                  className={`mm-dot ${p.id === myId ? 'me' : ''}`}
                   style={{ left: `${(p.progress / Math.max(1, para.length)) * 100}%`, background: carById(p.carId).color }}
                   title={`Lane ${i + 1}`}
                 />
@@ -212,7 +241,7 @@ export default function Race({ room, onLeave }) {
 
       <div className={`typing-box ${phase !== 'racing' || finished ? 'locked' : ''}`}>
         {para ? (
-          <p className="para" aria-label="Text to type">
+          <p ref={paraRef} className={`para ${practice ? 'scroll' : ''}`} aria-label="Text to type">
             <span className="ok">{para.slice(0, pos)}</span>
             {pos < para.length && (
               <span key={miss?.n || 'cur'} className={`cur ${miss && !miss.early ? 'miss' : ''}`}>
@@ -226,10 +255,14 @@ export default function Race({ room, onLeave }) {
           {hint ||
             (phase === 'countdown'
               ? 'Hands on the keys… typing unlocks on GO.'
+              : phase === 'racing' && !finished && practice
+                ? practice.goal
               : phase === 'racing' && !finished
                 ? 'Just type. Every correct key pushes your car forward; a wrong key does nothing.'
                 : finished
-                  ? 'You finished! Waiting for the others…'
+                  ? practice
+                    ? 'Finished! Checking your result…'
+                    : 'You finished! Waiting for the others…'
                   : phase === 'waiting'
                     ? 'Time! Calculating results…'
                     : '')}
@@ -237,13 +270,17 @@ export default function Race({ room, onLeave }) {
         </div>
       </div>
 
-      {room.status === 'results' && room.results && (
+      {practice && room.status === 'results' && room.practiceResult && (
+        <PracticeResults result={room.practiceResult} practice={practice} onLeave={onLeave} />
+      )}
+
+      {!practice && room.status === 'results' && room.results && (
         <div className="overlay">
           <div className="card results-card">
             <h2>Race results</h2>
             <div className="podium">
               {room.results.map((r) => (
-                <div key={r.id} className={`result-row place-${r.place} ${r.id === socket.id ? 'me' : ''}`}>
+                <div key={r.id} className={`result-row place-${r.place} ${r.id === myId ? 'me' : ''}`}>
                   <div className="result-place">{ordinal(r.place)}</div>
                   <CarPreview carId={r.carId} className="result-car" />
                   <div className="result-name">
@@ -276,6 +313,49 @@ export default function Race({ room, onLeave }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function PracticeResults({ result: r, practice, onLeave }) {
+  return (
+    <div className="overlay">
+      <div className="card results-card practice-results">
+        <h2>{r.title}</h2>
+        {r.goalWpm != null && (
+          <div className={`verdict ${r.passed ? 'pass' : 'fail'}`}>{r.passed ? 'Level passed!' : 'Not quite: try again'}</div>
+        )}
+        <div className="stat-row">
+          <div className={`stat ${r.goalWpm != null ? (r.wpm >= r.goalWpm ? 'good' : 'bad') : ''}`}>
+            <span className="stat-val">{r.wpm}</span>
+            <span className="stat-label">wpm{r.goalWpm != null && ` · goal ${r.goalWpm}`}</span>
+          </div>
+          <div className={`stat ${r.goalAcc != null ? (r.accuracy >= r.goalAcc ? 'good' : 'bad') : ''}`}>
+            <span className="stat-val">{r.accuracy}%</span>
+            <span className="stat-label">accuracy{r.goalAcc != null && ` · goal ${r.goalAcc}%`}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-val">{r.time}s</span>
+            <span className="stat-label">time · {r.words} words</span>
+          </div>
+        </div>
+        {r.reward > 0 && <p className="reward">+${r.reward} reward!</p>}
+        {r.note && <p className="muted center-text">{r.note}</p>}
+        {r.error && <p className="error center-text">{r.error}</p>}
+        <div className="row center">
+          {practice.onNext && (
+            <button className="btn primary big" onClick={practice.onNext}>
+              Next level →
+            </button>
+          )}
+          <button className={`btn big ${practice.onNext ? '' : 'primary'}`} onClick={practice.onRetry}>
+            {practice.retryLabel || 'Try again'}
+          </button>
+          <button className="btn" onClick={onLeave}>
+            Back to practice
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

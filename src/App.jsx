@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import { request, socket, syncClock } from './net.js'
 import Garage from './screens/Garage.jsx'
@@ -6,6 +6,7 @@ import Home from './screens/Home.jsx'
 import Leaderboard from './screens/Leaderboard.jsx'
 import Lobby from './screens/Lobby.jsx'
 import Login from './screens/Login.jsx'
+import Practice from './screens/Practice.jsx'
 import Race from './screens/Race.jsx'
 
 const NAME_KEY = 'typerush:name'
@@ -17,6 +18,8 @@ export default function App() {
   const [view, setView] = useState('home')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [practicing, setPracticing] = useState(false)
+  const onRacing = useCallback((on) => setPracticing(on), [])
 
   useEffect(() => {
     const onConnect = async () => {
@@ -93,6 +96,17 @@ export default function App() {
   else if (room?.status === 'lobby') screen = <Lobby room={room} profile={profile} onProfile={setProfile} onLeave={leaveRoom} />
   else if (room) screen = <Race room={room} onLeave={leaveRoom} />
   else if (view === 'garage') screen = <Garage profile={profile} onProfile={setProfile} onBack={() => setView('home')} />
+  else if (view === 'practice-levels' || view === 'practice-custom')
+    screen = (
+      <Practice
+        profile={profile}
+        onProfile={setProfile}
+        mode={view === 'practice-custom' ? 'custom' : 'levels'}
+        onMode={(m) => setView(`practice-${m}`)}
+        onBack={() => setView('home')}
+        onRacing={onRacing}
+      />
+    )
   else if (view === 'leaderboard') screen = <Leaderboard profile={profile} onBack={() => setView('home')} />
   else
     screen = (
@@ -112,7 +126,7 @@ export default function App() {
 
   return (
     <>
-      {profile && !room && (
+      {profile && !room && !practicing && (
         <header className="topbar">
           <span className="logo tiny-logo">
             TYPE<span>RUSH</span>

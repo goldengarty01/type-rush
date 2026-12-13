@@ -1,6 +1,7 @@
 // Player profiles, money, cars and race results. Storage-agnostic: the Node
 // server saves to a JSON file, the browser (serverless mode) to localStorage.
 import { CARS, STARTER_CAR } from './game.js'
+import { MAX_PRACTICE_WPM, levelByN, wpmOf } from './levels.js'
 
 const KEEP_RESULTS_MS = 60 * 24 * 3600 * 1000
 
@@ -29,7 +30,9 @@ export function createStore({ load, save }) {
 
   const view = (key) => {
     const p = db.profiles[key]
-    return p ? { key, name: p.name, money: p.money, owned: [...p.owned], carId: p.carId } : null
+    return p
+      ? { key, name: p.name, money: p.money, owned: [...p.owned], carId: p.carId, level: p.level || 0, levelBest: { ...(p.levelBest || {}) } }
+      : null
   }
 
   function login(name) {
@@ -77,6 +80,31 @@ export function createStore({ load, save }) {
     save(db)
   }
 
+  /**
+   * A finished practice level: { level, chars, ms, accuracy }.
+   * Levels unlock in order; the reward is paid only the first time one is passed.
+   */
+  function completeLevel(key, { level, chars, ms, accuracy } = {}) {
+    const p = db.profiles[key]
+    const L = levelByN(Number(level))
+    if (!p || !L) return { error: 'Unknown level' }
+    const done = p.level || 0
+    if (L.n > done + 1) return { error: 'Finish the earlier levels first' }
+    chars = Number(chars)
+    ms = Number(ms)
+    accuracy = Math.max(0, Math.min(100, Math.round(Number(accuracy) || 0)))
+    const wpm = wpmOf(chars, ms)
+    if (!(chars >= L.minChars) || !(ms >= 1000) || wpm > MAX_PRACTICE_WPM) return { error: 'That result could not be counted' }
+    const passed = wpm >= L.wpm && accuracy >= L.accuracy
+    const reward = passed && L.n > done ? L.reward : 0
+    if (passed && L.n > done) p.level = L.n
+    p.money += reward
+    p.levelBest ||= {}
+    p.levelBest[L.n] = Math.max(p.levelBest[L.n] || 0, wpm)
+    save(db)
+    return { profile: view(key), passed, reward, wpm, accuracy }
+  }
+
   function weeklyLeaderboard(limit = 25) {
     const from = weekStart()
     const rows = new Map()
@@ -100,5 +128,5 @@ export function createStore({ load, save }) {
     return { weekStart: from, rows: list.slice(0, limit) }
   }
 
-  return { login, getProfile: view, buyCar, selectCar, recordRace, weeklyLeaderboard }
+  return { login, getProfile: view, buyCar, selectCar, recordRace, completeLevel, weeklyLeaderboard }
 }

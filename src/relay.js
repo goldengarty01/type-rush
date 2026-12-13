@@ -329,6 +329,9 @@ export function createRelaySocket() {
       }
       case 'leaderboard:get':
         return store.weeklyLeaderboard()
+      case 'practice:complete':
+        if (!profileKey) return { error: 'Not logged in' }
+        return store.completeLevel(profileKey, data)
       case 'room:create':
         if (!profileKey) return { error: 'Not logged in' }
         closeRoom()
