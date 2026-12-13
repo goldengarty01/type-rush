@@ -206,6 +206,8 @@ h3 { font-size: 16px; text-transform: uppercase; letter-spacing: 0.06em; font-st
 /* ---------- race ---------- */
 .race-page { max-width: 1280px; margin: 0 auto; padding: 14px 18px 40px; display: flex; flex-direction: column; gap: 14px; }
 .race-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.race-right { display: flex; align-items: center; gap: 10px; }
+.sound-btn { white-space: nowrap; }
 .hud { display: flex; gap: 10px; }
 .hud-item {
   display: flex; flex-direction: column; align-items: center; min-width: 86px; padding: 6px 12px;

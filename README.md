@@ -53,4 +53,5 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
   - `forest.js`: forest track: pines, log cabin, deer, bears and tigers, sunbeams
   - `christmas.js`: Christmas track: snow, aurora, ice crystals, snowmen, fairy lights, trees whose bells change colour
   - `scene.js`: race simulation, camera, frame assembly
+  - `audio.js`: all sound, synthesized live with the Web Audio API: an engine voice per car type, sleigh bells, hoof beats and Santa's laugh, track ambience, countdown beeps and cheers
 - `src/screens/`: Login, Home, Lobby, Race, Garage, Leaderboard

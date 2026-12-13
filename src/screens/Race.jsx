@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RACE_SECONDS, carById } from '../../shared/game.js'
 import { CarPreview } from '../components/Canvases.jsx'
+import { setSoundEnabled, soundEnabled, stopSound, unlockSound, updateSound } from '../game/audio.js'
 import { createScene, renderRace } from '../game/scene.js'
 import { serverNow, socket } from '../net.js'
 
@@ -26,6 +27,7 @@ export default function Race({ room, onLeave }) {
   const [miss, setMiss] = useState(null)
   const [capsLock, setCapsLock] = useState(false)
   const [now, setNow] = useState(() => serverNow())
+  const [soundOn, setSoundOn] = useState(soundEnabled)
 
   const para = room.paragraph || ''
   const me = room.players.find((p) => p.id === socket.id)
@@ -69,6 +71,7 @@ export default function Race({ room, onLeave }) {
   useEffect(() => {
     document.activeElement?.blur?.()
     const onKey = (e) => {
+      unlockSound()
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
       if (e.getModifierState) setCapsLock(e.getModifierState('CapsLock'))
       const { phase: ph, finished: done, para: text } = liveRef.current
@@ -111,10 +114,15 @@ export default function Race({ room, onLeave }) {
         canvas.height = h
       }
       if (width && height) renderRace(ctx, scene, roomRef.current, socket.id, serverNow(), dt, width, height, dpr)
+      updateSound(scene, roomRef.current, socket.id, serverNow(), dt)
       raf = requestAnimationFrame(loop)
     }
+    unlockSound()
     raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      stopSound()
+    }
   }, [])
 
   const elapsed = Math.min(RACE_SECONDS, Math.max(0, (finished ? me.finishedAt : sinceStart) / 1000))
@@ -163,7 +171,20 @@ export default function Race({ room, onLeave }) {
             <span className="hud-label">position</span>
           </div>
         </div>
-        <div className="room-chip">{room.code}</div>
+        <div className="race-right">
+          <button
+            className="btn ghost small-btn sound-btn"
+            onClick={() => {
+              setSoundEnabled(!soundOn)
+              setSoundOn(!soundOn)
+            }}
+            title={soundOn ? 'Mute sound' : 'Turn sound on'}
+            aria-label={soundOn ? 'Mute sound' : 'Turn sound on'}
+          >
+            {soundOn ? '🔊 Sound' : '🔇 Muted'}
+          </button>
+          <div className="room-chip">{room.code}</div>
+        </div>
       </div>
 
       <div className="track-wrap">
