@@ -1,4 +1,9 @@
-import { carById } from '../../shared/game.js'
+import { WATER_THEMES, carById, rideOf } from '../../shared/game.js'
+import { amazonScene } from './amazon.js'
+import { isBoatType } from './boats.js'
+import { iceRiverScene } from './iceriver.js'
+import { veniceScene } from './venice.js'
+import { wake } from './water.js'
 import { carHeight, carLength, drawCar, drawCarShadow, wheelInfo } from './cars.js'
 import { Smoke, Sparks, headlightPool, postProcess } from './effects.js'
 import { christmasScene } from './christmas.js'
@@ -7,7 +12,8 @@ import { drawFar, drawFarProps, drawGantries, drawGround, drawNearProps, drawSky
 import { FINISH_X, LANE_Z, LOOK, P, START_X, TRACK_LEN, makeCam, pxPerM } from './world.js'
 
 // Tracks with their own scenery module; F1 and city are drawn by scenery.js.
-const SCENES = { forest: forestScene, christmas: christmasScene }
+const SCENES = { forest: forestScene, christmas: christmasScene, venice: veniceScene, amazon: amazonScene, iceriver: iceRiverScene }
+const SANTA_THEMES = new Set(['christmas', 'iceriver'])
 
 export function createScene() {
   return { cars: new Map(), smoke: new Smoke(), sparks: new Sparks(), skids: [], camX: null, startAt: null, goFired: false, t: 0, shake: 0 }
@@ -37,10 +43,11 @@ export function drawWorld(ctx, w) {
   ctx.translate(w.shakeX || 0, w.shakeY || 0)
 
   const custom = SCENES[w.theme]
+  const water = WATER_THEMES.has(w.theme)
   drawSky(ctx, cam, look)
   if (custom) {
     custom.far(ctx, cam, look, w.t)
-    custom.ground(ctx, cam, w.skids || [])
+    custom.ground(ctx, cam, w.skids || [], w.t, look)
     custom.farProps(ctx, cam, look, w.t)
     custom.gantries(ctx, cam, w.now, w.startAt, 'far', w.t)
   } else {
@@ -59,12 +66,36 @@ export function drawWorld(ctx, w) {
       const L = carLength(c.def)
       const [gx, gy] = P(cam, c.x, 0, z)
       if (gx < -L * s || gx > cam.W + L * s) continue
+      const opts = { px: s, spin: c.spin, blur: c.blur, pitch: c.pitch, brake: c.brake, lights: look.dusk, glint: c.glint, santa: SANTA_THEMES.has(w.theme) }
+      if (water) {
+        // boats bob and lift their bows; the sleigh flies low over open water
+        const ice = w.theme === 'iceriver'
+        const boat = isBoatType(c.def.type)
+        const fly = !boat && !ice ? 0.6 + Math.sin(w.t * 2.3 + lane) * 0.1 : 0
+        const bob = boat ? Math.sin(w.t * 2.2 + lane * 1.9) * (ice ? 0.01 : 0.05) : 0
+        if (boat) opts.pitch = (ice ? 0 : Math.sin(w.t * 1.7 + lane) * 0.015) + Math.min(1, (c.speed || 0) / 20) * (ice ? 0.01 : 0.05)
+        if (look.dusk) headlightPool(ctx, cam, c.x + L / 2, z)
+        if (boat) wake(ctx, cam, c.x, L, z, c.speed || 0, w.t, ice)
+        else drawCarShadow(ctx, gx + s * 0.25, gy, L * s * 1.02, (cam.y * cam.f * 1.9) / (z * z), fly ? 0.25 : 0.55)
+        ctx.save() // reflection in the water or the ice
+        ctx.globalAlpha = ice ? 0.2 : 0.24
+        ctx.translate(gx, gy + fly * s)
+        ctx.scale(s, s * 0.9)
+        drawCar(ctx, c.def, opts)
+        ctx.restore()
+        ctx.save()
+        ctx.translate(gx, gy - (fly + bob) * s)
+        ctx.scale(s, -s)
+        drawCar(ctx, c.def, opts)
+        ctx.restore()
+        continue
+      }
       if (look.dusk) headlightPool(ctx, cam, c.x + L / 2, z)
       drawCarShadow(ctx, gx + s * 0.25, gy, L * s * 1.02, (cam.y * cam.f * 1.9) / (z * z))
       ctx.save()
       ctx.translate(gx, gy - (c.bounce || 0) * s)
       ctx.scale(s, -s)
-      drawCar(ctx, c.def, { px: s, spin: c.spin, blur: c.blur, pitch: c.pitch, brake: c.brake, lights: look.dusk, glint: c.glint, santa: w.theme === 'christmas' })
+      drawCar(ctx, c.def, opts)
       ctx.restore()
     }
     w.smoke?.draw(ctx, cam, lane)
@@ -83,7 +114,8 @@ export function drawWorld(ctx, w) {
   for (const c of w.cars) {
     if (!c.name) continue
     const z = LANE_Z[c.lane]
-    const [tx, ty] = P(cam, c.x, carHeight(c.def) + (w.theme === 'christmas' && c.def.type !== 'sleigh' ? 1.25 : 0.75), z) // clear of the Santa cap
+    const lift = water && c.def.type === 'sleigh' && w.theme !== 'iceriver' ? 0.6 : 0
+    const [tx, ty] = P(cam, c.x, carHeight(c.def) + lift + (SANTA_THEMES.has(w.theme) && c.def.type !== 'sleigh' ? 1.25 : 0.75), z) // clear of the Santa cap
     if (tx > -60 && tx < cam.W + 60) tag(ctx, tx, ty, c.mine ? `${c.name} (you)` : c.name, c.mine)
   }
   ctx.restore()
@@ -124,13 +156,15 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
   }
 
   const len = room.paragraph?.length || 1
+  const water = WATER_THEMES.has(room.theme)
+  const onIce = room.theme === 'iceriver'
   const started = room.startAt && now >= room.startAt
   const sinceGo = now - room.startAt
 
   const ids = new Set()
   room.players.forEach((p, lane) => {
     ids.add(p.id)
-    const def = carById(p.carId)
+    const def = room.game ? rideOf(room.game, p) : carById(p.carId)
     const half = carLength(def) / 2
     let c = scene.cars.get(p.id)
     if (!c) {
@@ -149,7 +183,7 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
     c.lane = lane
     c.def = def
     c.player = p
-    if (started && sinceGo < 1200 && c.x > prev + 0.01) {
+    if (started && sinceGo < 1200 && c.x > prev + 0.01 && (!water || onIce)) {
       const rx = c.x + wheelInfo(def).xs[0]
       for (const dz of [-0.8, 0.8]) scene.skids.push({ x0: prev + wheelInfo(def).xs[0], x1: rx, z: LANE_Z[lane] + dz })
     }
@@ -169,7 +203,8 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
     for (const c of scene.cars.values()) {
       const rx = c.x + wheelInfo(c.def).xs[0]
       for (let k = 0; k < 34; k++) {
-        scene.smoke.emit(rx, 0.2, LANE_Z[c.lane] + (k % 2 ? -0.9 : 0.9), c.lane, { kind: 'tyre', vx: -5, vy: 0.9, size: 0.9, grow: 2.6, life: 2.0, alpha: 0.45, spread: 0.6 })
+        if (water && !onIce) scene.smoke.emit(rx, 0.2, LANE_Z[c.lane] + (k % 2 ? -0.7 : 0.7), c.lane, { kind: 'spray', vx: -4, vy: 3.2, g: 7, size: 0.5, grow: 1.4, life: 0.9, alpha: 0.55, spread: 0.6 })
+        else scene.smoke.emit(rx, 0.2, LANE_Z[c.lane] + (k % 2 ? -0.9 : 0.9), c.lane, { kind: 'tyre', vx: -5, vy: 0.9, size: 0.9, grow: 2.6, life: 2.0, alpha: 0.45, spread: 0.6 })
       }
     }
   }
@@ -184,6 +219,14 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
       c.emit -= 1
       if (c.def.type === 'sleigh') {
         if (fast > 0.1 && Math.random() < 0.5) scene.sparks.emit(rear + 0.2, z - 0.2, c.lane, 2)
+        continue
+      }
+      if (isBoatType(c.def.type)) {
+        // spray off the stern; a tall rooster tail for the jet ski and hydroplane
+        if (fast < 0.04) continue
+        const rooster = c.def.type === 'jetski' || c.def.type === 'hydroplane'
+        if (onIce) scene.smoke.emit(rear, 0.1, z + (Math.random() - 0.5) * 0.8, c.lane, { kind: 'tyre', vx: -2 - fast * 3, vy: 0.3, size: 0.25 + fast * 0.3, grow: 1.2, life: 0.7, alpha: 0.25 })
+        else scene.smoke.emit(rear, 0.15, z + (Math.random() - 0.5) * 0.6, c.lane, { kind: 'spray', vx: -2.5 - fast * 5, vy: (rooster ? 3 : 1.2) + fast * (rooster ? 5 : 2), g: 9, size: 0.2 + fast * (rooster ? 0.6 : 0.35), grow: 1.1, life: 0.55 + fast * 0.35, alpha: 0.5, spread: 0.3 })
         continue
       }
       scene.smoke.emit(rear - 0.05, 0.22, z - 0.3, c.lane, { vx: -1.5 - fast * 5, vy: 0.4 + fast * 0.4, size: 0.25 + fast * 0.35, grow: 0.9 + fast * 1.8, life: 0.8 + fast, alpha: 0.22 + fast * 0.2 })
@@ -207,7 +250,7 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
     smoke: scene.smoke, sparks: scene.sparks, skids: scene.skids, speedFx,
     shakeX: (Math.random() - 0.5) * amp, shakeY: (Math.random() - 0.5) * amp,
     cars: [...scene.cars.values()].map((c) => ({
-      def: c.def, x: c.x, lane: c.lane, spin: c.spin, blur: Math.min(1, c.speed / 14),
+      def: c.def, x: c.x, lane: c.lane, speed: c.speed, spin: c.spin, blur: Math.min(1, c.speed / 14),
       brake: started && c.accel < -4, pitch: Math.max(-0.035, Math.min(0.035, c.accel * 0.004)),
       bounce: started ? Math.sin(scene.t * 30 + c.lane * 2) * 0.012 * Math.min(1, c.speed / 6) : 0,
       glint: (c.x - scene.camX) * 0.02,

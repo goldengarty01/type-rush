@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { carById } from '../../shared/game.js'
+import { boatById, carById } from '../../shared/game.js'
 import { CarPreview } from '../components/Canvases.jsx'
 
 export default function Home({ profile, onCreate, onJoin, onNavigate, onLogout, busy, error }) {
@@ -16,7 +16,7 @@ export default function Home({ profile, onCreate, onJoin, onNavigate, onLogout, 
           <h2>Welcome, {profile.name}</h2>
           <CarPreview carId={profile.carId} className="hero-car" />
           <p className="muted">
-            Driving: <strong>{car.name}</strong> · {car.tier}
+            Driving: <strong>{car.name}</strong> · {car.tier} · Boat: <strong>{boatById(profile.boatId).name}</strong>
           </p>
           <div className="row">
             <button className="btn" onClick={() => onNavigate('garage')}>

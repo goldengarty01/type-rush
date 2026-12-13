@@ -367,4 +367,9 @@ h3 { font-size: 16px; text-transform: uppercase; letter-spacing: 0.06em; font-st
 .center-text { text-align: center; margin: 12px 0 0; }
 
 @media (max-width: 900px) { .level-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- Boat Race */
+.shop-head { margin: 10px 0 0; display: flex; gap: 10px; align-items: baseline; }
+.theme-grid.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 900px) { .theme-grid.three { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .practice-options, .stat-row { grid-template-columns: 1fr; } }

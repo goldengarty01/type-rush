@@ -1,6 +1,6 @@
 // Player profiles, money, cars and race results. Storage-agnostic: the Node
 // server saves to a JSON file, the browser (serverless mode) to localStorage.
-import { CARS, STARTER_CAR } from './game.js'
+import { CARS, STARTER_BOAT, STARTER_CAR, VEHICLES, isBoatRide } from './game.js'
 import { MAX_PRACTICE_WPM, levelByN, wpmOf } from './levels.js'
 
 const KEEP_RESULTS_MS = 60 * 24 * 3600 * 1000
@@ -31,7 +31,7 @@ export function createStore({ load, save }) {
   const view = (key) => {
     const p = db.profiles[key]
     return p
-      ? { key, name: p.name, money: p.money, owned: [...p.owned], carId: p.carId, level: p.level || 0, levelBest: { ...(p.levelBest || {}) } }
+      ? { key, name: p.name, money: p.money, owned: [...new Set([...p.owned, STARTER_BOAT])], carId: p.carId, boatId: p.boatId || STARTER_BOAT, level: p.level || 0, levelBest: { ...(p.levelBest || {}) } }
       : null
   }
 
@@ -46,21 +46,30 @@ export function createStore({ load, save }) {
 
   function buyCar(key, carId) {
     const p = db.profiles[key]
-    const car = CARS.find((c) => c.id === carId)
-    if (!p || !car) return { error: 'Unknown car' }
-    if (p.owned.includes(carId)) return { error: 'You already own this car' }
-    if (p.money < car.price) return { error: `You need $${car.price - p.money} more` }
+    const car = VEHICLES.find((c) => c.id === carId)
+    if (!p || !car) return { error: 'Unknown vehicle' }
+    if (p.owned.includes(carId) || carId === STARTER_BOAT) return { error: `You already own this ${car.kind === 'boat' ? 'boat' : 'car'}` }
+    if (p.money < car.price) return { error: `You need ${car.price - p.money} more` }
     p.money -= car.price
     p.owned.push(carId)
-    p.carId = carId
+    if (car.kind === 'boat') p.boatId = carId
+    else p.carId = carId
     save(db)
     return { profile: view(key) }
   }
 
-  function selectCar(key, carId) {
+  /** slot 'boat' picks what you ride in the Boat Race (a boat or Santa's Sleigh). */
+  function selectCar(key, carId, slot = 'car') {
     const p = db.profiles[key]
-    if (!p || !p.owned.includes(carId)) return { error: 'You do not own this car' }
-    p.carId = carId
+    const owns = p && (p.owned.includes(carId) || carId === STARTER_BOAT)
+    if (!owns) return { error: 'You do not own that' }
+    if (slot === 'boat') {
+      if (!isBoatRide(carId)) return { error: 'That cannot go on the water' }
+      p.boatId = carId
+    } else {
+      if (!CARS.some((c) => c.id === carId)) return { error: 'That is not a car' }
+      p.carId = carId
+    }
     save(db)
     return { profile: view(key) }
   }

@@ -6,7 +6,9 @@ function puff(kind) {
   if (puffs[kind]) return puffs[kind]
   const c = makeCanvas(64, 64)
   const g = c.getContext('2d')
-  const [lit, mid, dark] = kind === 'tyre' ? ['252,252,252', '218,218,222', '160,160,166'] : ['196,200,208', '140,146,156', '90,95,104']
+  const [lit, mid, dark] = kind === 'tyre' ? ['252,252,252', '218,218,222', '160,160,166']
+    : kind === 'spray' ? ['255,255,255', '226,240,248', '170,205,222']
+      : ['196,200,208', '140,146,156', '90,95,104']
   const body = g.createRadialGradient(26, 24, 2, 32, 34, 32)
   body.addColorStop(0, `rgba(${lit},0.95)`)
   body.addColorStop(0.5, `rgba(${mid},0.6)`)
@@ -23,7 +25,7 @@ export class Smoke {
 
   emit(x, y, z, lane, o = {}) {
     if (this.list.length > 700) return
-    const { vx = -2, vy = 0.6, vz = 0, size = 0.4, grow = 1.4, life = 1.2, alpha = 0.35, kind = 'exhaust', spread = 0.15 } = o
+    const { vx = -2, vy = 0.6, vz = 0, size = 0.4, grow = 1.4, life = 1.2, alpha = 0.35, kind = 'exhaust', spread = 0.15, g = 0 } = o
     this.list.push({
       x: x + (Math.random() - 0.5) * spread,
       y: y + Math.random() * spread * 0.5,
@@ -31,7 +33,7 @@ export class Smoke {
       vx: vx + (Math.random() - 0.5) * 1.2,
       vy: vy * (0.6 + Math.random() * 0.8),
       vz: vz + (Math.random() - 0.5) * 0.8,
-      size, grow, life, alpha, kind, lane, age: 0,
+      size, grow, life, alpha, kind, lane, g, age: 0,
     })
   }
 
@@ -40,6 +42,7 @@ export class Smoke {
       p.age += dt
       p.x += p.vx * dt
       p.y += p.vy * dt
+      p.vy -= p.g * dt
       p.z += p.vz * dt
       p.vx *= 1 - 1.3 * dt
       p.size += p.grow * dt

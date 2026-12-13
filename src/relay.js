@@ -115,7 +115,7 @@ export function createRelaySocket() {
 
   const me = () => {
     const p = store.getProfile(profileKey)
-    return { id: socket.id, key: p.key, name: p.name, carId: p.carId }
+    return { id: socket.id, key: p.key, name: p.name, carId: p.carId, boatId: p.boatId }
   }
 
   // Every room update reaches the app through here, on host and guests alike.
@@ -200,7 +200,7 @@ export function createRelaySocket() {
         if (known) return reply(known === msg.secret ? { code } : { error: 'Could not join that room' })
         const name = cleanName(msg.name)
         if (!name || msg.id === socket.id || typeof msg.secret !== 'string') return reply({ error: 'Could not join that room' })
-        const res = engine.join({ id: msg.id, key: name.toLowerCase(), name, carId: msg.carId }, code)
+        const res = engine.join({ id: msg.id, key: name.toLowerCase(), name, carId: msg.carId, boatId: msg.boatId }, code)
         if (!res.error) guests.set(msg.id, msg.secret)
         reply(res)
       } else if (known && known === msg.secret) {
@@ -294,7 +294,7 @@ export function createRelaySocket() {
         return { reachable: true }
       }
       const p = me()
-      client.publish(base + '/up', JSON.stringify({ t: 'hello', id: p.id, secret, name: p.name, carId: p.carId }), { qos: 1 })
+      client.publish(base + '/up', JSON.stringify({ t: 'hello', id: p.id, secret, name: p.name, carId: p.carId, boatId: p.boatId }), { qos: 1 })
       const res = await Promise.race([ack, wait(6000).then(() => null)])
       if (!res) client.end(true)
       return { reachable: true, res, room, attempt }
@@ -323,8 +323,8 @@ export function createRelaySocket() {
       case 'shop:select': {
         if (!profileKey) return { error: 'Not logged in' }
         const fn = event === 'shop:buy' ? store.buyCar : store.selectCar
-        const res = fn(profileKey, data?.carId)
-        if (res.profile) toRoom('room:car', { carId: res.profile.carId })
+        const res = fn(profileKey, data?.carId, data?.slot)
+        if (res.profile) toRoom('room:car', { carId: res.profile.carId, boatId: res.profile.boatId })
         return res
       }
       case 'leaderboard:get':

@@ -1,5 +1,6 @@
 // Side-profile cars, drawn in metres with y up. The caller translates to the
 // car's ground point and scales by pixels-per-metre (with y flipped).
+import { BOAT_SPECS, drawBoat } from './boats.js'
 import { shade } from './world.js'
 
 // L length, H roof, r wheel radius, wb wheelbase, hood/deck/nose/tail heights,
@@ -15,10 +16,13 @@ const SPECS = {
 // Santa's sleigh: sleigh at the back (x < -0.6), two reindeer in front.
 const SLEIGH = { L: 6.8, H: 1.95 }
 
-export const carLength = (car) => (car.type === 'formula' ? 5.6 : car.type === 'sleigh' ? SLEIGH.L : SPECS[car.type]?.L || 4.5)
-export const carHeight = (car) => (car.type === 'formula' ? 1.0 : car.type === 'sleigh' ? SLEIGH.H : SPECS[car.type]?.H || 1.4)
+export const carLength = (car) =>
+  car.type === 'formula' ? 5.6 : car.type === 'sleigh' ? SLEIGH.L : (SPECS[car.type] || BOAT_SPECS[car.type])?.L || 4.5
+export const carHeight = (car) =>
+  car.type === 'formula' ? 1.0 : car.type === 'sleigh' ? SLEIGH.H : (SPECS[car.type] || BOAT_SPECS[car.type])?.H || 1.4
 export const wheelInfo = (car) =>
-  car.type === 'formula' ? { r: 0.36, xs: [-1.75, 1.85] }
+  BOAT_SPECS[car.type] ? { r: 0.35, xs: [-BOAT_SPECS[car.type].L / 2 + 0.3, BOAT_SPECS[car.type].L / 2 - 0.5] } // stern, bow
+  : car.type === 'formula' ? { r: 0.36, xs: [-1.75, 1.85] }
     : car.type === 'sleigh' ? { r: 0.3, xs: [-2.7, -1.1] } // runners, not wheels
       : { r: SPECS[car.type].r, xs: [-SPECS[car.type].wb / 2 - 0.05, SPECS[car.type].wb / 2 - 0.05] }
 
@@ -666,6 +670,11 @@ export function drawCar(ctx, car, opts = {}) {
     ctx.translate(rx, 0)
     ctx.rotate(o.pitch)
     ctx.translate(-rx, 0)
+  }
+  if (BOAT_SPECS[car.type]) {
+    drawBoat(ctx, car, o, santaCap)
+    ctx.restore()
+    return
   }
   if (car.type === 'formula') drawFormula(ctx, car, o)
   else if (car.type === 'sleigh') drawSleigh(ctx, car, o)

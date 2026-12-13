@@ -1,7 +1,7 @@
 // Room and race rules. Transport-agnostic: the Node server runs it for every
 // room, and in serverless mode the room creator's browser runs it for theirs.
 import {
-  COUNTDOWN_MS, GAMES, MAX_CHARS_PER_SEC, MAX_PLAYERS, PRIZES, RACE_SECONDS, THEMES, carById,
+  COUNTDOWN_MS, GAMES, MAX_CHARS_PER_SEC, MAX_PLAYERS, PRIZES, RACE_SECONDS, boatById, carById, themesFor,
 } from './game.js'
 import { PARAGRAPHS } from './paragraphs.js'
 
@@ -32,7 +32,7 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
       endAt: room.endAt,
       racerCount: room.racerCount,
       results: room.results,
-      players: room.players.map(({ id, name, carId, progress, finishedAt }) => ({ id, name, carId, progress, finishedAt })),
+      players: room.players.map(({ id, name, carId, boatId, progress, finishedAt }) => ({ id, name, carId, boatId, progress, finishedAt })),
       serverNow: Date.now(),
     }
   }
@@ -42,7 +42,7 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
 
   function addToRoom(client, room) {
     room.players.push({
-      id: client.id, key: client.key, name: client.name, carId: carById(client.carId).id, progress: 0, finishedAt: null,
+      id: client.id, key: client.key, name: client.name, carId: carById(client.carId).id, boatId: boatById(client.boatId).id, progress: 0, finishedAt: null,
     })
     clientRoom.set(client.id, room.code)
   }
@@ -83,6 +83,7 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
         key: p.key,
         name: p.name,
         carId: p.carId,
+        boatId: p.boatId,
         place: i + 1,
         wpm: Math.round(p.progress / 5 / (secs / 60)),
         percent: Math.round((p.progress / room.paragraph.length) * 100),
@@ -124,11 +125,12 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
     return { code: room.code }
   }
 
-  function setCar(id, carId) {
+  function setCar(id, carId, boatId) {
     const room = roomOf(id)
     const p = room?.players.find((pl) => pl.id === id)
     if (!p || room.status === 'racing') return
-    p.carId = carById(carId).id
+    if (carId) p.carId = carById(carId).id
+    if (boatId) p.boatId = boatById(boatId).id
     broadcast(room)
   }
 
@@ -136,7 +138,9 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
     const room = roomOf(id)
     if (!room || room.hostId !== id || room.status !== 'lobby') return
     if (GAMES.some((g) => g.id === game && g.available)) room.game = game
-    if (THEMES.some((t) => t.id === theme)) room.theme = theme
+    const themes = themesFor(room.game)
+    if (themes.some((t) => t.id === theme)) room.theme = theme
+    else if (!themes.some((t) => t.id === room.theme)) room.theme = themes[0].id
     broadcast(room)
   }
 
@@ -199,7 +203,7 @@ export function createRoomEngine({ send, onRaceEnd = () => {} }) {
     switch (event) {
       case 'room:leave': leave(id); return true
       case 'room:settings': settings(id, data); return true
-      case 'room:car': setCar(id, data?.carId); return true
+      case 'room:car': setCar(id, data?.carId, data?.boatId); return true
       case 'race:start': start(id); return true
       case 'race:progress': progress(id, data); return true
       case 'room:lobby': backToLobby(id); return true

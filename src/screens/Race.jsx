@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { RACE_SECONDS, carById } from '../../shared/game.js'
+import { RACE_SECONDS, rideOf } from '../../shared/game.js'
 import { CarPreview } from '../components/Canvases.jsx'
 import { setSoundEnabled, soundEnabled, stopSound, unlockSound, updateSound } from '../game/audio.js'
 import { createScene, renderRace } from '../game/scene.js'
@@ -225,7 +225,7 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
               <div className="mm-bar">
                 <div
                   className={`mm-dot ${p.id === myId ? 'me' : ''}`}
-                  style={{ left: `${(p.progress / Math.max(1, para.length)) * 100}%`, background: carById(p.carId).color }}
+                  style={{ left: `${(p.progress / Math.max(1, para.length)) * 100}%`, background: rideOf(room.game, p).color }}
                   title={`Lane ${i + 1}`}
                 />
               </div>
@@ -258,7 +258,7 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
               : phase === 'racing' && !finished && practice
                 ? practice.goal
               : phase === 'racing' && !finished
-                ? 'Just type. Every correct key pushes your car forward; a wrong key does nothing.'
+                ? `Just type. Every correct key pushes your ${room.game === 'boatrace' ? 'boat' : 'car'} forward; a wrong key does nothing.`
                 : finished
                   ? practice
                     ? 'Finished! Checking your result…'
@@ -282,7 +282,7 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
               {room.results.map((r) => (
                 <div key={r.id} className={`result-row place-${r.place} ${r.id === myId ? 'me' : ''}`}>
                   <div className="result-place">{ordinal(r.place)}</div>
-                  <CarPreview carId={r.carId} className="result-car" />
+                  <CarPreview carId={rideOf(room.game, r).id} className="result-car" />
                   <div className="result-name">
                     {r.name}
                     <div className="muted small">

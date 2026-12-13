@@ -49,7 +49,7 @@ const engine = createRoomEngine({
 const ack = (cb, payload) => typeof cb === 'function' && cb(payload)
 const clientOf = (socket) => {
   const p = store.getProfile(socket.data.key)
-  return { id: socket.id, key: p.key, name: p.name, carId: p.carId }
+  return { id: socket.id, key: p.key, name: p.name, carId: p.carId, boatId: p.boatId }
 }
 
 io.on('connection', (socket) => {
@@ -63,11 +63,11 @@ io.on('connection', (socket) => {
   })
 
   for (const [event, fn] of [['shop:buy', store.buyCar], ['shop:select', store.selectCar]]) {
-    socket.on(event, ({ carId } = {}, cb) => {
+    socket.on(event, ({ carId, slot } = {}, cb) => {
       if (!socket.data.key) return ack(cb, { error: 'Not logged in' })
-      const res = fn(socket.data.key, carId)
+      const res = fn(socket.data.key, carId, slot)
       ack(cb, res)
-      if (res.profile) engine.setCar(socket.id, res.profile.carId)
+      if (res.profile) engine.setCar(socket.id, res.profile.carId, res.profile.boatId)
     })
   }
 

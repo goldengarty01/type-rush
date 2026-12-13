@@ -4,6 +4,10 @@
 //   - Santa's sleigh: jingle bells and hoof beats in time with the gallop, "Ho ho ho!"
 //   - each track has its own ambience: F1 crowd, city traffic, forest birds and
 //     wind, Christmas wind with a music-box "Jingle Bells" (public domain)
+//   - boats: outboards, inboard V8s, a jet ski, an offshore racer, a turbine
+//     hydroplane, all with hull wash; the gondola is rowed (oar strokes)
+//   - Venice bells and lapping water, Amazon insects, frogs, macaws and
+//     howler monkeys, creaking ice on the frozen river
 //   - countdown beeps, cheers and a finish chime
 import { FINISH_X } from './world.js'
 
@@ -136,6 +140,12 @@ const ENGINES = {
   muscle: { idle: 19, max: 82, waves: ['sawtooth', 'sawtooth'], ratio: 0.5, mix: [0.55, 0.45], cut: [240, 1600], q: 2.2, rumble: 0.38, lope: 0.6, gears: [0, 9, 17, 26], vol: 0.7 },
   sports: { idle: 32, max: 150, waves: ['sawtooth', 'square'], ratio: 2, mix: [0.45, 0.22], cut: [600, 3300], q: 3.2, rumble: 0.12, lope: 0.12, gears: [0, 7, 13, 19, 25, 31], vol: 0.52 },
   super: { idle: 40, max: 205, waves: ['sawtooth', 'sawtooth'], ratio: 2.01, mix: [0.4, 0.35], cut: [800, 4600], q: 4, rumble: 0.1, lope: 0, gears: [0, 6, 11, 16, 21, 26, 31], vol: 0.5 },
+  // boats: one long "gear", so the revs climb smoothly with speed; water adds hull wash
+  dinghy: { idle: 30, max: 140, waves: ['square', 'sawtooth'], ratio: 2, mix: [0.35, 0.25], cut: [500, 2600], q: 2.5, rumble: 0.05, lope: 0, gears: [0, 26], vol: 0.42, water: 1 },
+  runabout: { idle: 20, max: 78, waves: ['sawtooth', 'sawtooth'], ratio: 0.5, mix: [0.5, 0.4], cut: [200, 1300], q: 1.5, rumble: 0.32, lope: 0.5, gears: [0, 28], vol: 0.6, water: 1 },
+  jetski: { idle: 38, max: 175, waves: ['sawtooth', 'square'], ratio: 2, mix: [0.4, 0.2], cut: [700, 3800], q: 3, rumble: 0.08, lope: 0, gears: [0, 24], vol: 0.45, water: 1.3 },
+  offshore: { idle: 18, max: 92, waves: ['sawtooth', 'sawtooth'], ratio: 0.5, mix: [0.55, 0.45], cut: [250, 1900], q: 2.4, rumble: 0.45, lope: 0.5, gears: [0, 14, 28], vol: 0.72, water: 1.2 },
+  hydroplane: { idle: 110, max: 430, waves: ['sawtooth', 'triangle'], ratio: 1.5, mix: [0.3, 0.3], cut: [1200, 6000], q: 6, rumble: 0.2, lope: 0, gears: [0, 30], vol: 0.38, water: 1.5 },
   formula: { idle: 72, max: 410, waves: ['sawtooth', 'square'], ratio: 2, mix: [0.33, 0.2], cut: [1300, 7000], q: 5, rumble: 0.06, lope: 0, gears: [0, 5, 9, 13, 17, 21, 25, 29], vol: 0.42 },
 }
 
@@ -171,6 +181,13 @@ class Engine {
     this.rumbleGain = gain(p.rumble)
     this.rumbleSrc.connect(filter('lowpass', 160)).connect(this.rumbleGain).connect(this.out)
     this.rumbleSrc.start()
+    if (p.water) {
+      // water rushing past the hull
+      this.washSrc = noise('white')
+      this.washGain = gain(0)
+      this.washSrc.connect(filter('bandpass', 900, 0.5)).connect(this.washGain).connect(this.out)
+      this.washSrc.start()
+    }
   }
 
   /** speed in m/s, accel in m/s², vol 0..1, pan -1..1, rev: idle throttle blips */
@@ -195,13 +212,14 @@ class Engine {
     const load = Math.max(0, Math.min(1, accel / 8))
     this.filter.frequency.setTargetAtTime(p.cut[0] + (p.cut[1] - p.cut[0]) * (this.rpm * 0.7 + load * 0.3), t, 0.04)
     this.out.gain.setTargetAtTime(vol * p.vol * (0.55 + this.rpm * 0.35 + load * 0.25), t, 0.05)
+    if (this.washGain) this.washGain.gain.setTargetAtTime(0.35 * p.water * Math.min(1, speed / 18), t, 0.1)
     if (this.pan.pan) this.pan.pan.setTargetAtTime(pan, t, 0.1)
   }
 
   stop() {
     const t = ac.currentTime
     this.out.gain.setTargetAtTime(0, t, 0.08)
-    for (const o of [...this.oscs, this.lfo, this.rumbleSrc]) o?.stop(t + 0.5)
+    for (const o of [...this.oscs, this.lfo, this.rumbleSrc, this.washSrc]) o?.stop(t + 0.5)
     setTimeout(() => this.pan.disconnect(), 700)
   }
 }
@@ -288,6 +306,72 @@ class Sleigh {
     this.hoNext = ac.currentTime + 8 + Math.random() * 5
   }
   stop() {}
+}
+
+// ---------------------------------------------------------------- gondola
+/** No engine: an oar stroke (swish and splash), faster as the boat speeds up. */
+class Rower {
+  constructor() {
+    this.beat = 0.6
+  }
+  set(speed, vol, pan, running, dt) {
+    if (!running && speed < 0.5) return
+    this.beat += (0.45 + speed * 0.09) * dt
+    if (this.beat < 1) return
+    this.beat -= 1
+    const t = ac.currentTime
+    burst({ t, dur: 0.45, vol: 0.09 * vol, freq: 700, q: 0.8, pan, sweep: 300, a: 0.08, out: carBus }) // oar through the water
+    burst({ t: t + 0.05, dur: 0.25, vol: 0.06 * vol, type: 'lowpass', freq: 1400, pan, out: carBus }) // splash
+    if (Math.random() < 0.3) tone({ t: t + 0.2, type: 'triangle', freq: 140, to: 120, dur: 0.18, vol: 0.02 * vol, pan, lp: 600, out: carBus }) // the forcola creaks
+  }
+  stop() {}
+}
+
+function bell(t, f, vol, pan) {
+  // a church bell: inharmonic partials with a long decay
+  for (const [r, v, d] of [[0.5, 0.5, 4], [1, 1, 3], [1.2, 0.5, 2.2], [1.5, 0.35, 1.8], [2, 0.3, 1.4], [2.7, 0.15, 0.9]]) {
+    tone({ t, freq: f * r, dur: d, vol: vol * v, pan, a: 0.004 })
+  }
+}
+
+function gull(t, pan) {
+  for (let k = 0; k < 3; k++) {
+    const at = t + k * 0.22
+    tone({ t: at, type: 'sawtooth', freq: 1250, to: 800, dur: 0.18, vol: 0.018, pan, lp: 2600 })
+  }
+}
+
+function squawk(t, pan) {
+  // a macaw: a harsh, noisy cry
+  for (let k = 0; k < 2; k++) {
+    const at = t + k * 0.3
+    tone({ t: at, type: 'sawtooth', freq: 900, to: 650, dur: 0.22, vol: 0.03, pan, lp: 3000 })
+    burst({ t: at, dur: 0.2, vol: 0.03, freq: 1800, q: 2, pan })
+  }
+}
+
+function howler(t, pan) {
+  // howler monkeys far away: a deep, rolling roar
+  const o = ac.createOscillator()
+  o.type = 'sawtooth'
+  o.frequency.setValueAtTime(110, t)
+  o.frequency.linearRampToValueAtTime(150, t + 1.2)
+  o.frequency.linearRampToValueAtTime(100, t + 2.6)
+  const g = gain()
+  const end = envelope(g.gain, t, 0.05, 0.6, 1.2, 0.9)
+  o.connect(filter('bandpass', 420, 1.5)).connect(g).connect(panner(pan)).connect(envBus)
+  o.start(t)
+  o.stop(end)
+}
+
+function frog(t, pan) {
+  const n = 2 + Math.floor(Math.random() * 3)
+  for (let k = 0; k < n; k++) tone({ t: t + k * 0.16, type: 'square', freq: 210, to: 160, dur: 0.07, vol: 0.025, pan, lp: 900 })
+}
+
+function iceCreak(t, pan) {
+  tone({ t, type: 'sawtooth', freq: 70 + Math.random() * 40, to: 40, dur: 1.2, vol: 0.03, pan, lp: 380, a: 0.2 })
+  burst({ t: t + 0.4, dur: 0.06, vol: 0.05, freq: 3200, q: 3, pan }) // a sharp ping in the ice
 }
 
 // ---------------------------------------------------------------- ambience
@@ -405,9 +489,16 @@ class Ambience {
     } else if (theme === 'forest') {
       bed('white', 'bandpass', 550, 0.6, 0.035, 0.08, 0.02, 250) // wind in the pines
       bed('white', 'highpass', 5000, 0.5, 0.004) // leaves rustling
-    } else if (theme === 'christmas') {
+    } else if (theme === 'christmas' || theme === 'iceriver') {
       bed('white', 'bandpass', 900, 7, 0.03, 0.06, 0.02, 350) // whistling winter wind
       bed('brown', 'lowpass', 250, 0.7, 0.03)
+    } else if (theme === 'venice') {
+      bed('brown', 'lowpass', 420, 0.8, 0.06, 0.4, 0.03) // water lapping at the walls
+      bed('white', 'bandpass', 1000, 0.8, 0.01, 0.2, 0.005) // people along the canal
+    } else if (theme === 'amazon') {
+      bed('white', 'bandpass', 5200, 6, 0.02, 11, 0.015) // cicadas and insects
+      bed('brown', 'lowpass', 350, 0.7, 0.05, 0.15, 0.02) // the wide river flowing
+      bed('white', 'bandpass', 3100, 8, 0.008, 7, 0.006)
     }
   }
 
@@ -431,7 +522,19 @@ class Ambience {
         for (let i = 0; i < n; i++) burst({ t: t + i * 0.055, dur: 0.03, vol: 0.06, freq: 1700, q: 3, pan })
       }
       if (due('growl', 16, 30)) growl(t, side())
-    } else if (this.theme === 'christmas') {
+    } else if (this.theme === 'venice') {
+      if (due('bells', 18, 32)) {
+        const pan = side()
+        for (let k = 0; k < 5; k++) bell(t + k * 1.1, [392, 330, 294][k % 3], 0.04, pan)
+      }
+      if (due('gull', 6, 14)) gull(t, side())
+    } else if (this.theme === 'amazon') {
+      if (due('bird', 1, 3.5)) chirp(t, side())
+      if (due('macaw', 7, 15)) squawk(t, side())
+      if (due('frog', 2, 6)) frog(t, side())
+      if (due('howler', 20, 35)) howler(t, side())
+    } else if (this.theme === 'christmas' || this.theme === 'iceriver') {
+      if (this.theme === 'iceriver' && due('creak', 9, 18)) iceCreak(t, side())
       // music box "Jingle Bells", looping with a pause
       if (!this.musicAt) this.musicAt = t + 1
       while (this.musicAt < t + 0.4) {
@@ -509,14 +612,14 @@ export function updateSound(scene, room, myId, now, dt) {
   for (const [id, c] of scene.cars) {
     if (!c.def) continue
     ids.add(id)
-    const kind = c.def.type === 'sleigh' ? 'sleigh' : c.def.type
+    const kind = c.def.type
     let v = state.voices.get(id)
     if (v && v.kind !== kind) {
       v.stop()
       v = null
     }
     if (!v) {
-      v = kind === 'sleigh' ? new Sleigh() : new Engine(kind)
+      v = kind === 'sleigh' ? new Sleigh() : kind === 'gondola' ? new Rower() : new Engine(kind)
       v.kind = kind
       v.launched = false
       state.voices.set(id, v)
@@ -525,7 +628,8 @@ export function updateSound(scene, room, myId, now, dt) {
     const dx = c.x - (scene.camX ?? c.x)
     const vol = mine ? 1 : 0.38 / (1 + (dx / 22) ** 2)
     const pan = Math.max(-0.9, Math.min(0.9, dx / 35))
-    if (kind === 'sleigh') {
+    if (kind === 'gondola') v.set(c.speed, vol, pan, started, dt)
+    else if (kind === 'sleigh') {
       v.set(c.speed, vol, pan, started, dt)
       if (started && !v.launched) {
         v.launched = true
@@ -537,7 +641,8 @@ export function updateSound(scene, room, myId, now, dt) {
       v.set(c.speed, c.accel || 0, vol, pan, rev)
       if (started && !v.launched && r > -800) {
         v.launched = true
-        burst({ t, dur: 0.7, vol: 0.12 * vol, freq: 2600, q: 3, pan, out: carBus, sweep: 1800 }) // tyre chirp
+        if (ENGINES[kind]?.water) burst({ t, dur: 0.9, vol: 0.14 * vol, type: 'lowpass', freq: 1800, pan, out: carBus, sweep: 500 }) // a surge of spray
+        else burst({ t, dur: 0.7, vol: 0.12 * vol, freq: 2600, q: 3, pan, out: carBus, sweep: 1800 }) // tyre chirp
       }
     }
     // crossing the line
@@ -546,7 +651,8 @@ export function updateSound(scene, room, myId, now, dt) {
       if (mine) {
         if (kind === 'sleigh') v.ho(1, 0)
         if (room.theme === 'f1' || room.theme === 'city') cheer(t, 0.8)
-        else if (room.theme === 'christmas') jingle(t, 1.2, 0)
+        else if (room.theme === 'christmas' || room.theme === 'iceriver') jingle(t, 1.2, 0)
+        else if (room.theme === 'venice') bell(t, 523, 0.06, 0)
         for (const [k, f] of [523.25, 659.25, 783.99, 1046.5].entries()) tone({ t: t + k * 0.09, type: 'triangle', freq: f, dur: 0.5, vol: 0.06 })
       }
     }

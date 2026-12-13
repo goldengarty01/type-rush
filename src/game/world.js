@@ -40,6 +40,17 @@ export const LOOK = {
   },
 }
 
+// Boat Race tracks
+LOOK.venice = {
+  sky: ['#4a7fc4', '#8cb8e0', '#f0d6ae', '#f7e2c2'], haze: '240,215,185', dusk: false,
+  sun: { x: 0.8, y: 0.16, color: '255,226,170' }, grade: 'rgba(255,205,140,0.22)',
+}
+LOOK.amazon = {
+  sky: ['#5f97cf', '#9fc9e3', '#dcebdc', '#eef3e2'], haze: '215,232,210', dusk: false,
+  sun: { x: 0.82, y: 0.1, color: '255,250,225' }, grade: 'rgba(210,245,200,0.18)',
+}
+LOOK.iceriver = { ...LOOK.christmas }
+
 export function makeCam(camX, cssW, cssH) {
   return { x: camX, y: CAM_Y, f: cssH * 1.25, cx: cssW / 2, hor: cssH * 0.3, W: cssW, H: cssH }
 }

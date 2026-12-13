@@ -32,7 +32,8 @@ Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the
 - **Rooms:** create a room to get a 5-letter code. Up to 4 players join with it. The host picks the game and the track, then starts the race.
 - **Race:** a 3-2-1 countdown, then 40 seconds. Every correct letter moves your car forward. A mistake stalls you until you fix it. First to finish wins. If nobody finishes, the player furthest along wins.
 - **Money:** 1st place wins $100 and 2nd place $75. Paid only when 2+ players race. Solo races are practice.
-- **Garage:** buy cars from Rookie Hatch (free) up to Apex F1 ($1500). Cars are cosmetic, so speed comes only from typing.
+- **Boat Race:** the second game, with the same rules as the car race. Pick it in the lobby, then a river: **Venice Canals**, **Amazon River** (anaconda, piranhas, giant lilies) or **Frozen Christmas River** (boats glide on ice and everyone wears a Santa cap).
+- **Garage:** buy cars from Rookie Hatch (free) up to Apex F1 ($1500), and boats from the River Dinghy (free) up to the Hydro Rocket ($1400). Santa's Sleigh works in both games: it flies low over the water. Cars and boats are cosmetic, so speed comes only from typing.
 - **Practice** (from the home screen, no room needed):
   - **Level practice:** 10 levels, from home-row words up to symbols and a two-paragraph endurance run. Each try gets a new random text. Reach the level's WPM and accuracy goal to pass; the first pass pays a reward ($10 up to $150) and unlocks the next level.
   - **Your own paragraph:** paste any text up to 10,000 words and type it untimed, with no reward. Curly quotes, dashes and accents are turned into plain keyboard characters.
@@ -55,6 +56,9 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
   - `effects.js`: smoke, sparks, headlight pools, lens flare, colour grading
   - `nature.js`: mountain ranges, pine trees and forested ridges shared by the forest and Christmas tracks
   - `forest.js`: forest track: pines, log cabin, deer, bears and tigers, sunbeams
+  - `boats.js`: side-profile boats (dinghy, gondola, runabout, jet ski, offshore racer, hydroplane)
+  - `water.js`: river surface, ripples, reflections, wakes, buoys and water-track gantries
+  - `venice.js`, `amazon.js`, `iceriver.js`: the three Boat Race rivers
   - `christmas.js`: Christmas track: snow, aurora, ice crystals, snowmen, fairy lights, trees whose bells change colour
   - `scene.js`: race simulation, camera, frame assembly
   - `audio.js`: all sound, synthesized live with the Web Audio API: an engine voice per car type, sleigh bells, hoof beats and Santa's laugh, track ambience, countdown beeps and cheers

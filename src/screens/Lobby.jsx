@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import { CARS, GAMES, MAX_PLAYERS, THEMES, carById } from '../../shared/game.js'
+import { BOAT_RIDES, CARS, GAMES, MAX_PLAYERS, STARTER_BOAT, rideOf, themesFor } from '../../shared/game.js'
 import { CarPreview, ThemePreview } from '../components/Canvases.jsx'
 import { NO_SERVER, request, socket } from '../net.js'
 
 export default function Lobby({ room, profile, onProfile, onLeave }) {
   const [copied, setCopied] = useState(false)
   const isHost = room.hostId === socket.id
-  const carIds = room.players.map((p) => p.carId)
-  const owned = CARS.filter((c) => profile.owned.includes(c.id))
+  const boats = room.game === 'boatrace'
+  const carIds = room.players.map((p) => rideOf(room.game, p).id)
+  const owned = boats
+    ? BOAT_RIDES.filter((c) => c.id === STARTER_BOAT || profile.owned.includes(c.id))
+    : CARS.filter((c) => profile.owned.includes(c.id))
 
   const setSettings = (patch) => socket.emit('room:settings', { game: room.game, theme: room.theme, ...patch })
 
@@ -19,7 +22,7 @@ export default function Lobby({ room, profile, onProfile, onLeave }) {
   }
 
   async function changeCar(carId) {
-    const res = await request('shop:select', { carId })
+    const res = await request('shop:select', { carId, slot: boats ? 'boat' : 'car' })
     if (res.profile) onProfile(res.profile)
   }
 
@@ -59,14 +62,14 @@ export default function Lobby({ room, profile, onProfile, onLeave }) {
               const me = p.id === socket.id
               return (
                 <div key={p.id} className={`slot ${me ? 'me' : ''}`}>
-                  <CarPreview carId={p.carId} className="slot-car" />
+                  <CarPreview carId={rideOf(room.game, p).id} className="slot-car" />
                   <div className="slot-info">
                     <div className="slot-name">
                       {p.name} {p.id === room.hostId && <span className="badge">HOST</span>}
                       {me && <span className="badge you">YOU</span>}
                     </div>
                     {me && owned.length > 1 ? (
-                      <select className="select" value={p.carId} onChange={(e) => changeCar(e.target.value)}>
+                      <select className="select" value={rideOf(room.game, p).id} onChange={(e) => changeCar(e.target.value)}>
                         {owned.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name}
@@ -74,7 +77,7 @@ export default function Lobby({ room, profile, onProfile, onLeave }) {
                         ))}
                       </select>
                     ) : (
-                      <div className="muted small">{carById(p.carId).name}</div>
+                      <div className="muted small">{rideOf(room.game, p).name}</div>
                     )}
                   </div>
                 </div>
@@ -100,11 +103,11 @@ export default function Lobby({ room, profile, onProfile, onLeave }) {
           ))}
         </div>
 
-        {room.game === 'typeracer' && (
+        {(room.game === 'typeracer' || boats) && (
           <>
-            <h3 className="mt">Track</h3>
-            <div className="theme-grid">
-              {THEMES.map((t) => (
+            <h3 className="mt">{boats ? 'River' : 'Track'}</h3>
+            <div className={boats ? 'theme-grid three' : 'theme-grid'}>
+              {themesFor(room.game).map((t) => (
                 <button
                   key={t.id}
                   className={`theme-card ${room.theme === t.id ? 'active' : ''}`}
