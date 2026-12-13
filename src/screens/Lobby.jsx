@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CARS, GAMES, MAX_PLAYERS, THEMES, carById } from '../../shared/game.js'
 import { CarPreview, ThemePreview } from '../components/Canvases.jsx'
-import { P2P, request, socket } from '../net.js'
+import { NO_SERVER, request, socket } from '../net.js'
 
 export default function Lobby({ room, profile, onProfile, onLeave }) {
   const [copied, setCopied] = useState(false)
@@ -40,7 +40,7 @@ export default function Lobby({ room, profile, onProfile, onLeave }) {
           <button className="btn" onClick={copy}>
             {copied ? 'Copied!' : 'Copy code'}
           </button>
-          {P2P && isHost && <p className="muted small">Your browser is hosting this room. Keep this tab open until the race is over.</p>}
+          {NO_SERVER && isHost && <p className="muted small">Your browser is hosting this room. Keep this tab open until the race is over.</p>}
         </section>
 
         <section className="card">

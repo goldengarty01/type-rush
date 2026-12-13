@@ -1,5 +1,5 @@
 // Room and race rules. Transport-agnostic: the Node server runs it for every
-// room, and in peer-to-peer mode the room creator's browser runs it for theirs.
+// room, and in serverless mode the room creator's browser runs it for theirs.
 import {
   COUNTDOWN_MS, GAMES, MAX_CHARS_PER_SEC, MAX_PLAYERS, PRIZES, RACE_SECONDS, THEMES, carById,
 } from './game.js'

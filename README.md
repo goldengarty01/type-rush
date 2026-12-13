@@ -18,14 +18,14 @@ For production: `npm run build`, then `npm start`. The game server then serves t
 ## Two network modes
 
 - **Server mode** (`npm run dev`, `npm start`): the Node game server runs every room and keeps everyone's money and the leaderboard in `server/data/db.json`.
-- **Peer-to-peer mode** (`npm run dev:p2p`, `npm run build:pages`): no server. This is the version on GitHub Pages, which can only host static files.
-  - The browser that creates a room runs it. The other players connect straight to that browser over WebRTC, using [PeerJS](https://peerjs.com). PeerJS's free public broker only introduces the browsers to each other.
+- **Serverless mode** (`npm run dev:pages`, `npm run build:pages`): no game server. This is the version on GitHub Pages, which can only host static files.
+  - The browser that creates a room runs it. Players' browsers exchange messages through a free public MQTT broker over secure WebSockets (EMQX, with HiveMQ as a fallback), so it works between any networks.
   - The host must keep their tab open during the game. If the host leaves, the room closes.
   - Each player's money, cars and leaderboard are saved in their own browser (localStorage), so the leaderboard shows the races played on that device.
 
 ## Hosting on GitHub Pages
 
-Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the peer-to-peer version and publishes it to GitHub Pages. In the repo settings, Pages must use **GitHub Actions** as its source.
+Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the serverless version and publishes it to GitHub Pages. In the repo settings, Pages must use **GitHub Actions** as its source.
 
 ## How it works
 
@@ -40,10 +40,10 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
 ## Code map
 
 - `shared/game.js`: rules, cars, games and themes (used by both server and client)
-- `shared/roomEngine.js`: rooms, race timer, results, anti-cheat. Run by the server, or by the host's browser in peer-to-peer mode
+- `shared/roomEngine.js`: rooms, race timer, results, anti-cheat. Run by the server, or by the host's browser in serverless mode
 - `shared/storeCore.js`: profiles, money, cars, weekly leaderboard
 - `server/`: Socket.IO game server and JSON file storage
-- `src/net.js`, `src/p2p.js`: networking for server mode and peer-to-peer mode
+- `src/net.js`, `src/relay.js`: networking for server mode and serverless mode
 - `src/game/`: side-view perspective renderer, in metres. The camera stands beside the track, so farther lanes and scenery are smaller and scroll slower (parallax).
   - `world.js`: constants, camera projection, lighting presets, perspective ground textures
   - `scenery.js`: sky, clouds, hills/skyline, track and road, grandstands, pit garages, city buildings, trees, lamps, pedestrians, start/finish gantries

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { P2P, request } from '../net.js'
+import { NO_SERVER, request } from '../net.js'
 
 export default function Leaderboard({ profile, onBack }) {
   const [data, setData] = useState(null)
@@ -23,7 +23,7 @@ export default function Leaderboard({ profile, onBack }) {
       <p className="muted">
         {weekOf ? `Week of ${weekOf} (resets every Monday). ` : ''}Ranked by money won, then wins, then best WPM. Only races with
         2+ players count.
-        {P2P && ' Results are saved on this device, so the board shows the races you took part in.'}
+        {NO_SERVER && ' Results are saved on this device, so the board shows the races you took part in.'}
       </p>
       {error && <p className="error">{error}</p>}
       {!data && !error && <p className="muted">Loading…</p>}

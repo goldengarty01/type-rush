@@ -1,5 +1,5 @@
 // Player profiles, money, cars and race results. Storage-agnostic: the Node
-// server saves to a JSON file, the browser (peer-to-peer mode) to localStorage.
+// server saves to a JSON file, the browser (serverless mode) to localStorage.
 import { CARS, STARTER_CAR } from './game.js'
 
 const KEEP_RESULTS_MS = 60 * 24 * 3600 * 1000

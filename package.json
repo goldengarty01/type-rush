@@ -5,17 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c red,cyan \"node --watch server/index.js\" \"vite\"",
-    "dev:p2p": "vite --mode p2p",
+    "dev:pages": "vite --mode pages",
     "dev:web": "vite",
     "dev:server": "node --watch server/index.js",
     "build": "vite build",
-    "build:pages": "vite build --mode p2p",
+    "build:pages": "vite build --mode pages",
     "start": "node server/index.js",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
-    "peerjs": "^1.5.5",
+    "mqtt": "^5.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io": "^4.8.4",
