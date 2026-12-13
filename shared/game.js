@@ -15,6 +15,8 @@ export const GAMES = [
 export const THEMES = [
   { id: 'f1', name: 'F1 Circuit', desc: 'Grandstands, kerbs and a start gantry.' },
   { id: 'city', name: 'City Streets', desc: 'Downtown blocks, crosswalks and traffic lanes.' },
+  { id: 'forest', name: 'Wild Forest', desc: 'Pine forest, mountains, deer, bears and tigers.' },
+  { id: 'christmas', name: 'Christmas Night', desc: 'Snow, ice crystals and trees with glowing bells.' },
 ]
 
 // Cars are cosmetic: speed comes only from typing, so races stay fair.

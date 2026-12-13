@@ -13,7 +13,7 @@ const SHOPS = ['CAFE', 'BAKERY', 'BOOKS', 'MARKET', 'PIZZA', 'FLOWERS', 'DELI', 
 
 // ---------------------------------------------------------------- sprite cache
 const sprites = new Map()
-function sprite(key, w, h, R, draw) {
+export function sprite(key, w, h, R, draw) {
   let c = sprites.get(key)
   if (!c) {
     c = makeCanvas(w * R, h * R)
@@ -21,11 +21,11 @@ function sprite(key, w, h, R, draw) {
     g.scale(R, R)
     draw(g)
     sprites.set(key, c)
-    if (sprites.size > 60) sprites.delete(sprites.keys().next().value)
+    if (sprites.size > 140) sprites.delete(sprites.keys().next().value)
   }
   return c
 }
-const drawSprite = (ctx, cam, img, x0, w, h, z) => {
+export const drawSprite = (ctx, cam, img, x0, w, h, z) => {
   const [x, y, ww, hh] = wallRect(cam, x0, x0 + w, 0, h, z)
   if (x + ww < -5 || x > cam.W + 5) return
   ctx.drawImage(img, x, y, ww, hh)
@@ -68,12 +68,13 @@ export function drawSky(ctx, cam, look) {
   ctx.fillRect(0, 0, cam.W, cam.hor + 4)
   const sunX = look.sun.x * cam.W
   const sunY = look.sun.y * cam.H
-  const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, cam.H * (look.dusk ? 0.9 : 0.6))
+  const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, cam.H * (look.glow ?? (look.dusk ? 0.9 : 0.6)))
   glow.addColorStop(0, `rgba(${look.sun.color},0.95)`)
   glow.addColorStop(0.08, `rgba(${look.sun.color},0.55)`)
   glow.addColorStop(1, `rgba(${look.sun.color},0)`)
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, cam.W, cam.hor + 4)
+  if (look.clouds === false) return
   // clouds far away barely move
   const z = 2600
   const [a, b] = visX(cam, z)
@@ -89,7 +90,7 @@ export function drawSky(ctx, cam, look) {
   }
 }
 
-function ridge(ctx, cam, z, base, amp, freq, seed, fill) {
+export function ridge(ctx, cam, z, base, amp, freq, seed, fill) {
   ctx.beginPath()
   ctx.moveTo(0, cam.hor + 2)
   for (let px = 0; px <= cam.W + 8; px += 8) {
@@ -143,7 +144,7 @@ export function drawFar(ctx, cam, theme, look) {
 }
 
 // ---------------------------------------------------------------- ground
-function stripes(ctx, cam, z0, z1, len, period, color, offset = 0) {
+export function stripes(ctx, cam, z0, z1, len, period, color, offset = 0) {
   const z = (z0 + z1) / 2
   const [a, b] = visX(cam, z)
   ctx.fillStyle = color
@@ -252,7 +253,12 @@ export function drawGround(ctx, cam, theme, skids) {
     stripes(ctx, cam, 24.32, 24.5, 1e6, 1e6, '#f3f4f6')
     for (const z of [13.75, 17.25, 20.75]) stripes(ctx, cam, z - 0.05, z + 0.05, 4, 12, 'rgba(255,255,255,0.12)')
   }
-  ctx.fillStyle = 'rgba(15,15,15,0.42)'
+  groundFinish(ctx, cam, skids)
+}
+
+/** Skid marks plus the start grid and the chequered finish line. */
+export function groundFinish(ctx, cam, skids, skidColor = 'rgba(15,15,15,0.42)') {
+  ctx.fillStyle = skidColor
   for (const s of skids) {
     groundQuad(ctx, cam, s.x0, s.x1, s.z - 0.12, s.z + 0.12)
     ctx.fill()
@@ -773,13 +779,13 @@ export function drawNearProps(ctx, cam, theme, look) {
 }
 
 // ---------------------------------------------------------------- gantries
-function beam(ctx, cam, x, y0, y1, z0, z1, fill) {
+export function beam(ctx, cam, x, y0, y1, z0, z1, fill) {
   quad(ctx, P(cam, x, y1, z0), P(cam, x, y1, z1), P(cam, x, y0, z1), P(cam, x, y0, z0))
   ctx.fillStyle = fill
   ctx.fill()
 }
 
-function post(ctx, cam, x, w, h, z, color) {
+export function post(ctx, cam, x, w, h, z, color) {
   const [px, py, pw, ph] = wallRect(cam, x - w / 2, x + w / 2, 0, h, z)
   const g = ctx.createLinearGradient(px, 0, px + pw, 0)
   g.addColorStop(0, shade(color, 0.2))
@@ -788,7 +794,7 @@ function post(ctx, cam, x, w, h, z, color) {
   ctx.fillRect(px, py, pw, ph)
 }
 
-function lightDot(ctx, cam, x, y, z, color, on, r = 0.16) {
+export function lightDot(ctx, cam, x, y, z, color, on, r = 0.16) {
   const [px, py] = P(cam, x, y, z)
   ctx.save()
   ctx.fillStyle = on ? color : '#1d1e21'
@@ -802,7 +808,7 @@ function lightDot(ctx, cam, x, y, z, color, on, r = 0.16) {
   ctx.restore()
 }
 
-function finishSign(ctx, cam, x, z) {
+export function finishSign(ctx, cam, x, z) {
   const [px, py, pw, ph] = wallRect(cam, x - 1.6, x + 1.6, 3.2, 4.4, z)
   ctx.fillStyle = '#e10600'
   ctx.fillRect(px, py, pw, ph)

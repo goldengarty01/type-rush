@@ -1,6 +1,6 @@
 # Type Rush
 
-Multiplayer typing games. First game: **Type Racer**. Up to 4 players race cars by typing a paragraph in 40 seconds, on an F1 circuit or city streets.
+Multiplayer typing games. First game: **Type Racer**. Up to 4 players race cars by typing a paragraph in 40 seconds, on four tracks: F1 circuit, city streets, a wild forest and a Christmas night.
 
 ## Run it
 
@@ -49,5 +49,8 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
   - `scenery.js`: sky, clouds, hills/skyline, track and road, grandstands, pit garages, city buildings, trees, lamps, pedestrians, start/finish gantries
   - `cars.js`: side-profile cars with glossy paint, spinning motion-blurred wheels, lights
   - `effects.js`: smoke, sparks, headlight pools, lens flare, colour grading
+  - `nature.js`: mountain ranges, pine trees and forested ridges shared by the forest and Christmas tracks
+  - `forest.js`: forest track: pines, log cabin, deer, bears and tigers, sunbeams
+  - `christmas.js`: Christmas track: snow, aurora, ice crystals, snowmen, fairy lights, trees whose bells change colour
   - `scene.js`: race simulation, camera, frame assembly
 - `src/screens/`: Login, Home, Lobby, Race, Garage, Leaderboard

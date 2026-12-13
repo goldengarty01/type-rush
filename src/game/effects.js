@@ -129,6 +129,13 @@ export function postProcess(ctx, look, w, h, dpr, speed) {
   ctx.fillRect(0, 0, w, h)
   // lens flare from the sun
   ctx.globalCompositeOperation = 'screen'
+  if (look.flare !== false) flare(ctx, look, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+  vignetteAndSpeed(ctx, w, h, speed)
+  ctx.restore()
+}
+
+function flare(ctx, look, w, h) {
   const sx0 = look.sun.x * w
   const sy0 = look.sun.y * h
   const dx = w / 2 - sx0
@@ -142,7 +149,9 @@ export function postProcess(ctx, look, w, h, dpr, speed) {
     ctx.fillStyle = g
     ctx.fillRect(x - r * w, y - r * w, r * w * 2, r * w * 2)
   }
-  ctx.globalCompositeOperation = 'source-over'
+}
+
+function vignetteAndSpeed(ctx, w, h, speed) {
   if (!vignette || vignette.w !== w || vignette.h !== h) {
     const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.max(w, h) * 0.72)
     g.addColorStop(0, 'rgba(0,0,0,0)')
@@ -161,5 +170,4 @@ export function postProcess(ctx, look, w, h, dpr, speed) {
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
   }
-  ctx.restore()
 }

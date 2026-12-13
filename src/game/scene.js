@@ -1,8 +1,13 @@
 import { carById } from '../../shared/game.js'
 import { carHeight, carLength, drawCar, drawCarShadow, wheelInfo } from './cars.js'
 import { Smoke, Sparks, headlightPool, postProcess } from './effects.js'
+import { christmasScene } from './christmas.js'
+import { forestScene } from './forest.js'
 import { drawFar, drawFarProps, drawGantries, drawGround, drawNearProps, drawSky } from './scenery.js'
 import { FINISH_X, LANE_Z, LOOK, P, START_X, TRACK_LEN, makeCam, pxPerM } from './world.js'
+
+// Tracks with their own scenery module; F1 and city are drawn by scenery.js.
+const SCENES = { forest: forestScene, christmas: christmasScene }
 
 export function createScene() {
   return { cars: new Map(), smoke: new Smoke(), sparks: new Sparks(), skids: [], camX: null, startAt: null, goFired: false, t: 0, shake: 0 }
@@ -31,11 +36,19 @@ export function drawWorld(ctx, w) {
   ctx.save()
   ctx.translate(w.shakeX || 0, w.shakeY || 0)
 
+  const custom = SCENES[w.theme]
   drawSky(ctx, cam, look)
-  drawFar(ctx, cam, w.theme, look)
-  drawGround(ctx, cam, w.theme, w.skids || [])
-  drawFarProps(ctx, cam, w.theme, look, w.t)
-  drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'far')
+  if (custom) {
+    custom.far(ctx, cam, look, w.t)
+    custom.ground(ctx, cam, w.skids || [])
+    custom.farProps(ctx, cam, look, w.t)
+    custom.gantries(ctx, cam, w.now, w.startAt, 'far', w.t)
+  } else {
+    drawFar(ctx, cam, w.theme, look)
+    drawGround(ctx, cam, w.theme, w.skids || [])
+    drawFarProps(ctx, cam, w.theme, look, w.t)
+    drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'far')
+  }
 
   // lanes from far to near so nearer cars overlap farther ones
   for (let lane = LANE_Z.length - 1; lane >= 0; lane--) {
@@ -58,8 +71,14 @@ export function drawWorld(ctx, w) {
     w.sparks?.draw(ctx, cam, lane)
   }
 
-  drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'near')
-  drawNearProps(ctx, cam, w.theme, look)
+  if (custom) {
+    custom.gantries(ctx, cam, w.now, w.startAt, 'near', w.t)
+    custom.nearProps(ctx, cam, look, w.t)
+    custom.overlay(ctx, cam, look, w.t)
+  } else {
+    drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'near')
+    drawNearProps(ctx, cam, w.theme, look)
+  }
 
   for (const c of w.cars) {
     if (!c.name) continue

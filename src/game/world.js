@@ -27,6 +27,17 @@ export const LOOK = {
     sky: ['#16224a', '#4a3f7d', '#c8617a', '#ffb067'], haze: '255,170,120', dusk: true,
     sun: { x: 0.78, y: 0.27, color: '255,196,120' }, grade: 'rgba(255,140,70,0.26)',
   },
+  // early morning in a mountain forest: low sun from the left, cool air
+  forest: {
+    sky: ['#4f86c6', '#8dbde6', '#cfe4ee', '#eef1e2'], haze: '214,228,222', dusk: false,
+    sun: { x: 0.16, y: 0.1, color: '255,244,214' }, grade: 'rgba(225,245,215,0.2)',
+  },
+  // snowy Christmas night under a full moon
+  christmas: {
+    sky: ['#070d24', '#13214d', '#2a3d74', '#5d6fa6'], haze: '150,170,215', dusk: true,
+    sun: { x: 0.82, y: 0.11, color: '214,226,255' }, grade: 'rgba(140,170,255,0.2)',
+    glow: 0.32, clouds: false, flare: false,
+  },
 }
 
 export function makeCam(camX, cssW, cssH) {
@@ -141,6 +152,55 @@ export const TEX = {
     for (let x = 0; x < 512; x += 32) g.fillRect(x, 0, 2, 256)
     for (let y = 0; y < 256; y += 32) g.fillRect(0, y, 512, 2)
     return (texCache.pavement = c)
+  },
+  forestFloor: () => {
+    if (texCache.forestFloor) return texCache.forestFloor
+    const c = noiseTexture('forest0', 512, 256, '#44502c', 38)
+    const g = c.getContext('2d')
+    for (let k = 0; k < 2200; k++) {
+      // fallen needles and moss
+      g.strokeStyle = ['rgba(120,82,40,0.45)', 'rgba(70,100,40,0.4)', 'rgba(30,40,18,0.4)', 'rgba(160,130,70,0.3)'][k % 4]
+      g.lineWidth = 1
+      const x = Math.random() * 512
+      const y = Math.random() * 256
+      const a = Math.random() * Math.PI
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 2)
+      g.stroke()
+    }
+    return (texCache.forestFloor = c)
+  },
+  dirt: () => {
+    if (texCache.dirt) return texCache.dirt
+    const c = noiseTexture('dirt0', 512, 256, '#7d6a52', 42)
+    const g = c.getContext('2d')
+    for (let k = 0; k < 900; k++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(40,30,20,0.35)' : 'rgba(220,205,180,0.35)'
+      g.fillRect(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 2, 1 + Math.random())
+    }
+    return (texCache.dirt = c)
+  },
+  snow: () => {
+    if (texCache.snow) return texCache.snow
+    const c = noiseTexture('snow0', 512, 256, '#dfe7f2', 12)
+    const g = c.getContext('2d')
+    for (let k = 0; k < 500; k++) {
+      g.fillStyle = Math.random() < 0.7 ? 'rgba(150,170,210,0.18)' : 'rgba(255,255,255,0.9)'
+      g.fillRect(Math.random() * 512, Math.random() * 256, 1 + Math.random() * 3, 1)
+    }
+    return (texCache.snow = c)
+  },
+  snowRoad: () => {
+    if (texCache.snowRoad) return texCache.snowRoad
+    const c = noiseTexture('snowRoad0', 512, 256, '#454b55', 26)
+    const g = c.getContext('2d')
+    for (let k = 0; k < 260; k++) {
+      // powder blown across the tarmac
+      g.fillStyle = `rgba(225,232,245,${0.08 + Math.random() * 0.22})`
+      g.fillRect(Math.random() * 512, Math.random() * 256, 20 + Math.random() * 90, 1 + Math.random() * 2)
+    }
+    return (texCache.snowRoad = c)
   },
 }
 export const TEX_PX_PER_M = 64
