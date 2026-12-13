@@ -22,6 +22,7 @@ export const THEMES = [
 // Cars are cosmetic: speed comes only from typing, so races stay fair.
 export const CARS = [
   { id: 'rookie', name: 'Rookie Hatch', type: 'hatch', price: 0, color: '#3b82f6', tier: 'Starter' },
+  { id: 'sleigh', name: "Santa's Sleigh", type: 'sleigh', price: 100, color: '#c8102e', tier: 'Holiday special' },
   { id: 'cruiser', name: 'Cruiser GT', type: 'sedan', price: 150, color: '#d9dde3', tier: 'Sedan' },
   { id: 'thunder', name: 'Thunder V8', type: 'muscle', price: 300, color: '#f59e0b', stripe: '#111111', tier: 'Muscle' },
   { id: 'viper', name: 'Viper RS', type: 'sports', price: 500, color: '#dc2626', stripe: '#ffffff', tier: 'Sports' },

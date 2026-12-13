@@ -64,7 +64,7 @@ export function drawWorld(ctx, w) {
       ctx.save()
       ctx.translate(gx, gy - (c.bounce || 0) * s)
       ctx.scale(s, -s)
-      drawCar(ctx, c.def, { px: s, spin: c.spin, blur: c.blur, pitch: c.pitch, brake: c.brake, lights: look.dusk, glint: c.glint })
+      drawCar(ctx, c.def, { px: s, spin: c.spin, blur: c.blur, pitch: c.pitch, brake: c.brake, lights: look.dusk, glint: c.glint, santa: w.theme === 'christmas' })
       ctx.restore()
     }
     w.smoke?.draw(ctx, cam, lane)
@@ -83,7 +83,7 @@ export function drawWorld(ctx, w) {
   for (const c of w.cars) {
     if (!c.name) continue
     const z = LANE_Z[c.lane]
-    const [tx, ty] = P(cam, c.x, carHeight(c.def) + 0.75, z)
+    const [tx, ty] = P(cam, c.x, carHeight(c.def) + (w.theme === 'christmas' && c.def.type !== 'sleigh' ? 1.25 : 0.75), z) // clear of the Santa cap
     if (tx > -60 && tx < cam.W + 60) tag(ctx, tx, ty, c.mine ? `${c.name} (you)` : c.name, c.mine)
   }
   ctx.restore()
@@ -182,6 +182,10 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
     c.emit += dt * (started ? 10 + fast * 34 : 6)
     while (c.emit >= 1) {
       c.emit -= 1
+      if (c.def.type === 'sleigh') {
+        if (fast > 0.1 && Math.random() < 0.5) scene.sparks.emit(rear + 0.2, z - 0.2, c.lane, 2)
+        continue
+      }
       scene.smoke.emit(rear - 0.05, 0.22, z - 0.3, c.lane, { vx: -1.5 - fast * 5, vy: 0.4 + fast * 0.4, size: 0.25 + fast * 0.35, grow: 0.9 + fast * 1.8, life: 0.8 + fast, alpha: 0.22 + fast * 0.2 })
     }
     if (started && c.accel > 6 && Math.random() < dt * (c.accel / 3)) {
