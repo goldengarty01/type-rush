@@ -1,0 +1,53 @@
+# Type Rush
+
+Multiplayer typing games. First game: **Type Racer**. Up to 4 players race cars by typing a paragraph in 40 seconds, on an F1 circuit or city streets.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Open the "Local" URL Vite prints (usually http://localhost:5173). Friends on the same Wi-Fi can open the "Network" URL.
+
+`npm run dev` starts two things: the game server (port 3001) and the web app (Vite).
+
+For production: `npm run build`, then `npm start`. The game server then serves the built app at http://localhost:3001.
+
+## Two network modes
+
+- **Server mode** (`npm run dev`, `npm start`): the Node game server runs every room and keeps everyone's money and the leaderboard in `server/data/db.json`.
+- **Peer-to-peer mode** (`npm run dev:p2p`, `npm run build:pages`): no server. This is the version on GitHub Pages, which can only host static files.
+  - The browser that creates a room runs it. The other players connect straight to that browser over WebRTC, using [PeerJS](https://peerjs.com). PeerJS's free public broker only introduces the browsers to each other.
+  - The host must keep their tab open during the game. If the host leaves, the room closes.
+  - Each player's money, cars and leaderboard are saved in their own browser (localStorage), so the leaderboard shows the races played on that device.
+
+## Hosting on GitHub Pages
+
+Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the peer-to-peer version and publishes it to GitHub Pages. In the repo settings, Pages must use **GitHub Actions** as its source.
+
+## How it works
+
+- **Rooms:** create a room to get a 5-letter code. Up to 4 players join with it. The host picks the game and the track, then starts the race.
+- **Race:** a 3-2-1 countdown, then 40 seconds. Every correct letter moves your car forward. A mistake stalls you until you fix it. First to finish wins. If nobody finishes, the player furthest along wins.
+- **Money:** 1st place wins $100 and 2nd place $75. Paid only when 2+ players race. Solo races are practice.
+- **Garage:** buy cars from Rookie Hatch (free) up to Apex F1 ($1500). Cars are cosmetic, so speed comes only from typing.
+- **Leaderboard:** this week's (Monday to Sunday) top drivers by money won, then wins, then best WPM.
+
+Player data is saved in `server/data/db.json`. Profiles are keyed by driver name, with no passwords.
+
+## Code map
+
+- `shared/game.js`: rules, cars, games and themes (used by both server and client)
+- `shared/roomEngine.js`: rooms, race timer, results, anti-cheat. Run by the server, or by the host's browser in peer-to-peer mode
+- `shared/storeCore.js`: profiles, money, cars, weekly leaderboard
+- `server/`: Socket.IO game server and JSON file storage
+- `src/net.js`, `src/p2p.js`: networking for server mode and peer-to-peer mode
+- `src/game/`: side-view perspective renderer, in metres. The camera stands beside the track, so farther lanes and scenery are smaller and scroll slower (parallax).
+  - `world.js`: constants, camera projection, lighting presets, perspective ground textures
+  - `scenery.js`: sky, clouds, hills/skyline, track and road, grandstands, pit garages, city buildings, trees, lamps, pedestrians, start/finish gantries
+  - `cars.js`: side-profile cars with glossy paint, spinning motion-blurred wheels, lights
+  - `effects.js`: smoke, sparks, headlight pools, lens flare, colour grading
+  - `scene.js`: race simulation, camera, frame assembly
+- `src/screens/`: Login, Home, Lobby, Race, Garage, Leaderboard

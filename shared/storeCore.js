@@ -1,0 +1,104 @@
+// Player profiles, money, cars and race results. Storage-agnostic: the Node
+// server saves to a JSON file, the browser (peer-to-peer mode) to localStorage.
+import { CARS, STARTER_CAR } from './game.js'
+
+const KEEP_RESULTS_MS = 60 * 24 * 3600 * 1000
+
+export const keyOf = (name) => name.trim().toLowerCase()
+
+export const NAME_RULE = /^[\p{L}\p{N} _.-]{2,16}$/u
+export function cleanName(name) {
+  const clean = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
+  return NAME_RULE.test(clean) ? clean : null
+}
+export const NAME_ERROR = 'Name must be 2–16 letters, numbers, spaces or _ . -'
+
+// Monday 00:00 (local time) of the current week.
+export function weekStart(now = new Date()) {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d.getTime()
+}
+
+/** @param {{ load: () => any, save: (db: any) => void }} io */
+export function createStore({ load, save }) {
+  let db = load() || {}
+  db.profiles ||= {}
+  db.results ||= []
+
+  const view = (key) => {
+    const p = db.profiles[key]
+    return p ? { key, name: p.name, money: p.money, owned: [...p.owned], carId: p.carId } : null
+  }
+
+  function login(name) {
+    const key = keyOf(name)
+    if (!db.profiles[key]) {
+      db.profiles[key] = { name, money: 0, owned: [STARTER_CAR], carId: STARTER_CAR, createdAt: Date.now() }
+      save(db)
+    }
+    return view(key)
+  }
+
+  function buyCar(key, carId) {
+    const p = db.profiles[key]
+    const car = CARS.find((c) => c.id === carId)
+    if (!p || !car) return { error: 'Unknown car' }
+    if (p.owned.includes(carId)) return { error: 'You already own this car' }
+    if (p.money < car.price) return { error: `You need $${car.price - p.money} more` }
+    p.money -= car.price
+    p.owned.push(carId)
+    p.carId = carId
+    save(db)
+    return { profile: view(key) }
+  }
+
+  function selectCar(key, carId) {
+    const p = db.profiles[key]
+    if (!p || !p.owned.includes(carId)) return { error: 'You do not own this car' }
+    p.carId = carId
+    save(db)
+    return { profile: view(key) }
+  }
+
+  /**
+   * entries: [{ key, name, carId, place, wpm, prize }]
+   * creditKeys: whose prize money to add to their profile (default: everyone's).
+   */
+  function recordRace(entries, creditKeys = null) {
+    const at = Date.now()
+    for (const e of entries) {
+      db.results.push({ key: e.key, name: e.name, carId: e.carId, place: e.place, wpm: e.wpm, prize: e.prize, at })
+      const credit = !creditKeys || creditKeys.includes(e.key)
+      if (credit && e.prize && db.profiles[e.key]) db.profiles[e.key].money += e.prize
+    }
+    db.results = db.results.filter((r) => at - r.at < KEEP_RESULTS_MS)
+    save(db)
+  }
+
+  function weeklyLeaderboard(limit = 25) {
+    const from = weekStart()
+    const rows = new Map()
+    for (const r of db.results) {
+      if (r.at < from) continue
+      let row = rows.get(r.key)
+      if (!row) {
+        row = { key: r.key, name: r.name, carId: r.carId, races: 0, wins: 0, earnings: 0, bestWpm: 0, wpmSum: 0 }
+        rows.set(r.key, row)
+      }
+      row.name = db.profiles[r.key]?.name || r.name || row.name || r.key
+      row.carId = db.profiles[r.key]?.carId || r.carId || row.carId
+      row.races++
+      if (r.place === 1) row.wins++
+      row.earnings += r.prize
+      row.bestWpm = Math.max(row.bestWpm, r.wpm)
+      row.wpmSum += r.wpm
+    }
+    const list = [...rows.values()].map(({ wpmSum, ...row }) => ({ ...row, avgWpm: Math.round(wpmSum / row.races) }))
+    list.sort((a, b) => b.earnings - a.earnings || b.wins - a.wins || b.bestWpm - a.bestWpm)
+    return { weekStart: from, rows: list.slice(0, limit) }
+  }
+
+  return { login, getProfile: view, buyCar, selectCar, recordRace, weeklyLeaderboard }
+}

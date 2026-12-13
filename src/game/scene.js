@@ -1,0 +1,204 @@
+import { carById } from '../../shared/game.js'
+import { carHeight, carLength, drawCar, drawCarShadow, wheelInfo } from './cars.js'
+import { Smoke, Sparks, headlightPool, postProcess } from './effects.js'
+import { drawFar, drawFarProps, drawGantries, drawGround, drawNearProps, drawSky } from './scenery.js'
+import { FINISH_X, LANE_Z, LOOK, P, START_X, TRACK_LEN, makeCam, pxPerM } from './world.js'
+
+export function createScene() {
+  return { cars: new Map(), smoke: new Smoke(), sparks: new Sparks(), skids: [], camX: null, startAt: null, goFired: false, t: 0, shake: 0 }
+}
+
+function tag(ctx, x, y, text, mine) {
+  ctx.font = 'bold 11px system-ui, sans-serif'
+  const w = ctx.measureText(text).width + 14
+  ctx.fillStyle = mine ? 'rgba(255,45,45,0.92)' : 'rgba(10,12,16,0.72)'
+  ctx.beginPath()
+  ctx.roundRect(x - w / 2, y - 9, w, 18, 9)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x, y + 0.5)
+}
+
+/**
+ * Draws one frame. cars: [{ def, x, lane, spin, blur, brake, pitch, bounce, name, mine }]
+ */
+export function drawWorld(ctx, w) {
+  const look = LOOK[w.theme] || LOOK.f1
+  const cam = makeCam(w.camX, w.cssW, w.cssH)
+  ctx.setTransform(w.dpr, 0, 0, w.dpr, 0, 0)
+  ctx.save()
+  ctx.translate(w.shakeX || 0, w.shakeY || 0)
+
+  drawSky(ctx, cam, look)
+  drawFar(ctx, cam, w.theme, look)
+  drawGround(ctx, cam, w.theme, w.skids || [])
+  drawFarProps(ctx, cam, w.theme, look, w.t)
+  drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'far')
+
+  // lanes from far to near so nearer cars overlap farther ones
+  for (let lane = LANE_Z.length - 1; lane >= 0; lane--) {
+    const z = LANE_Z[lane]
+    const s = pxPerM(cam, z)
+    for (const c of w.cars) {
+      if (c.lane !== lane) continue
+      const L = carLength(c.def)
+      const [gx, gy] = P(cam, c.x, 0, z)
+      if (gx < -L * s || gx > cam.W + L * s) continue
+      if (look.dusk) headlightPool(ctx, cam, c.x + L / 2, z)
+      drawCarShadow(ctx, gx + s * 0.25, gy, L * s * 1.02, (cam.y * cam.f * 1.9) / (z * z))
+      ctx.save()
+      ctx.translate(gx, gy - (c.bounce || 0) * s)
+      ctx.scale(s, -s)
+      drawCar(ctx, c.def, { px: s, spin: c.spin, blur: c.blur, pitch: c.pitch, brake: c.brake, lights: look.dusk, glint: c.glint })
+      ctx.restore()
+    }
+    w.smoke?.draw(ctx, cam, lane)
+    w.sparks?.draw(ctx, cam, lane)
+  }
+
+  drawGantries(ctx, cam, w.theme, w.now, w.startAt, 'near')
+  drawNearProps(ctx, cam, w.theme, look)
+
+  for (const c of w.cars) {
+    if (!c.name) continue
+    const z = LANE_Z[c.lane]
+    const [tx, ty] = P(cam, c.x, carHeight(c.def) + 0.75, z)
+    if (tx > -60 && tx < cam.W + 60) tag(ctx, tx, ty, c.mine ? `${c.name} (you)` : c.name, c.mine)
+  }
+  ctx.restore()
+  postProcess(ctx, look, w.cssW, w.cssH, w.dpr, w.speedFx || 0)
+}
+
+/** Camera x that keeps your car ~36% across, shifted to fit rivals when possible. */
+function cameraX(scene, myId, cssW, cssH) {
+  const cam = makeCam(0, cssW, cssH)
+  const cars = [...scene.cars.values()]
+  if (!cars.length) return START_X
+  const me = scene.cars.get(myId) || cars.reduce((a, b) => (b.x > a.x ? b : a))
+  const zMe = LANE_Z[me.lane]
+  const pref = me.x - ((0.36 * cssW - cam.cx) * zMe) / cam.f
+  // each car on screen between 6% and 94% → allowed camera interval
+  let lo = -Infinity
+  let hi = Infinity
+  for (const c of cars) {
+    const z = LANE_Z[c.lane]
+    const L = carLength(c.def)
+    lo = Math.max(lo, c.x + L / 2 - ((0.94 * cssW - cam.cx) * z) / cam.f)
+    hi = Math.min(hi, c.x - L / 2 - ((0.06 * cssW - cam.cx) * z) / cam.f)
+  }
+  return lo <= hi ? Math.min(Math.max(pref, lo), hi) : pref
+}
+
+/** Advances the race simulation one frame and draws it. Sizes are CSS pixels. */
+export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
+  scene.t += dt
+  if (scene.startAt !== room.startAt) {
+    scene.startAt = room.startAt
+    scene.cars.clear()
+    scene.smoke = new Smoke()
+    scene.sparks = new Sparks()
+    scene.skids = []
+    scene.goFired = false
+    scene.camX = null
+  }
+
+  const len = room.paragraph?.length || 1
+  const started = room.startAt && now >= room.startAt
+  const sinceGo = now - room.startAt
+
+  const ids = new Set()
+  room.players.forEach((p, lane) => {
+    ids.add(p.id)
+    const def = carById(p.carId)
+    const half = carLength(def) / 2
+    let c = scene.cars.get(p.id)
+    if (!c) {
+      c = { x: START_X - half - 0.6, speed: 0, accel: 0, emit: 0, spin: 0 }
+      scene.cars.set(p.id, c)
+    }
+    let target = START_X - half - 0.6 + (p.progress / len) * TRACK_LEN
+    if (p.finishedAt != null) target = FINISH_X + 30 + (3 - lane) * 3
+    const prev = c.x
+    c.x += (target - c.x) * Math.min(1, dt * 2.6)
+    const v = (c.x - prev) / Math.max(dt, 1e-3)
+    const prevSpeed = c.speed
+    c.speed = c.speed * 0.85 + v * 0.15
+    c.accel = c.accel * 0.8 + ((c.speed - prevSpeed) / Math.max(dt, 1e-3)) * 0.2
+    c.spin += (c.speed * dt) / wheelInfo(def).r
+    c.lane = lane
+    c.def = def
+    c.player = p
+    if (started && sinceGo < 1200 && c.x > prev + 0.01) {
+      const rx = c.x + wheelInfo(def).xs[0]
+      for (const dz of [-0.8, 0.8]) scene.skids.push({ x0: prev + wheelInfo(def).xs[0], x1: rx, z: LANE_Z[lane] + dz })
+    }
+  })
+  for (const id of scene.cars.keys()) if (!ids.has(id)) scene.cars.delete(id)
+
+  // Lock the camera to the followed car; only the framing offset is smoothed,
+  // so a fast car never drifts away from its spot on screen.
+  const follow = scene.cars.get(myId) || [...scene.cars.values()].reduce((a, b) => (!a || b.x > a.x ? b : a), null)
+  const offset = cameraX(scene, myId, cssW, cssH) - (follow?.x ?? START_X)
+  scene.camOffset = scene.camX == null ? offset : scene.camOffset + (offset - scene.camOffset) * Math.min(1, dt * 3)
+  scene.camX = (follow?.x ?? START_X) + scene.camOffset
+
+  if (started && !scene.goFired) {
+    scene.goFired = true
+    scene.shake = 1
+    for (const c of scene.cars.values()) {
+      const rx = c.x + wheelInfo(c.def).xs[0]
+      for (let k = 0; k < 34; k++) {
+        scene.smoke.emit(rx, 0.2, LANE_Z[c.lane] + (k % 2 ? -0.9 : 0.9), c.lane, { kind: 'tyre', vx: -5, vy: 0.9, size: 0.9, grow: 2.6, life: 2.0, alpha: 0.45, spread: 0.6 })
+      }
+    }
+  }
+  scene.shake = Math.max(0, scene.shake - dt * 1.4)
+
+  for (const c of scene.cars.values()) {
+    const z = LANE_Z[c.lane]
+    const rear = c.x - carLength(c.def) / 2
+    const fast = Math.min(1, c.speed / 25)
+    c.emit += dt * (started ? 10 + fast * 34 : 6)
+    while (c.emit >= 1) {
+      c.emit -= 1
+      scene.smoke.emit(rear - 0.05, 0.22, z - 0.3, c.lane, { vx: -1.5 - fast * 5, vy: 0.4 + fast * 0.4, size: 0.25 + fast * 0.35, grow: 0.9 + fast * 1.8, life: 0.8 + fast, alpha: 0.22 + fast * 0.2 })
+    }
+    if (started && c.accel > 6 && Math.random() < dt * (c.accel / 3)) {
+      scene.smoke.emit(c.x + wheelInfo(c.def).xs[0], 0.15, z - 0.9, c.lane, { kind: 'tyre', vx: -3, size: 0.6, grow: 2.2, life: 1.1, alpha: 0.3, spread: 0.4 })
+    }
+    if ((c.def.type === 'formula' || c.def.type === 'super') && c.speed > 16 && Math.random() < dt * 6) {
+      scene.sparks.emit(c.x - 0.6, z - 0.4, c.lane, 5 + Math.floor(Math.random() * 6))
+    }
+  }
+  scene.smoke.update(dt)
+  scene.sparks.update(dt)
+
+  const mine = scene.cars.get(myId)
+  const speedFx = mine ? Math.min(1, mine.speed / 30) : 0
+  const amp = scene.shake * 5 + speedFx * 0.8
+
+  drawWorld(ctx, {
+    theme: room.theme, camX: scene.camX, cssW, cssH, dpr, now, startAt: room.startAt, t: scene.t,
+    smoke: scene.smoke, sparks: scene.sparks, skids: scene.skids, speedFx,
+    shakeX: (Math.random() - 0.5) * amp, shakeY: (Math.random() - 0.5) * amp,
+    cars: [...scene.cars.values()].map((c) => ({
+      def: c.def, x: c.x, lane: c.lane, spin: c.spin, blur: Math.min(1, c.speed / 14),
+      brake: started && c.accel < -4, pitch: Math.max(-0.035, Math.min(0.035, c.accel * 0.004)),
+      bounce: started ? Math.sin(scene.t * 30 + c.lane * 2) * 0.012 * Math.min(1, c.speed / 6) : 0,
+      glint: (c.x - scene.camX) * 0.02,
+      name: c.player.name, mine: c.player.id === myId,
+    })),
+  })
+}
+
+/** Static picture used for theme cards in the lobby. */
+export function renderPreview(ctx, theme, defs, cssW, cssH, dpr) {
+  const cam = makeCam(0, cssW, cssH)
+  const camX = START_X - ((0.62 * cssW - cam.cx) * LANE_Z[1]) / cam.f
+  drawWorld(ctx, {
+    theme, camX, cssW, cssH, dpr, now: 0, startAt: 1e12, t: 0,
+    cars: defs.map((def, lane) => ({ def, x: START_X - carLength(def) / 2 - 0.6, lane, spin: 0, blur: 0 })),
+  })
+}
