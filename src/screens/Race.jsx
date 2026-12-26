@@ -3,6 +3,21 @@ import { RACE_SECONDS, rideOf } from '../../shared/game.js'
 import { CarPreview } from '../components/Canvases.jsx'
 import { setSoundEnabled, soundEnabled, stopSound, unlockSound, updateSound } from '../game/audio.js'
 import { createScene, renderRace } from '../game/scene.js'
+
+const GFX_KEY = 'typerush:gfx'
+const GFX_LABEL = { high: '3D High', low: '3D Low', '2d': 'Classic 2D' }
+function hasWebGL2() {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2')
+  } catch {
+    return false
+  }
+}
+function initialGfx() {
+  const saved = localStorage.getItem(GFX_KEY)
+  if (saved && GFX_LABEL[saved]) return saved === '2d' || hasWebGL2() ? saved : '2d'
+  return hasWebGL2() ? 'high' : '2d'
+}
 import { serverNow, socket } from '../net.js'
 
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th')
@@ -34,6 +49,12 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
   const [capsLock, setCapsLock] = useState(false)
   const [now, setNow] = useState(() => serverNow())
   const [soundOn, setSoundOn] = useState(soundEnabled)
+  const [gfx, setGfxState] = useState(initialGfx)
+  const [gfxNote, setGfxNote] = useState('')
+  const setGfx = (g) => {
+    localStorage.setItem(GFX_KEY, g)
+    setGfxState(g)
+  }
 
   const para = room.paragraph || ''
   const me = room.players.find((p) => p.id === myId)
@@ -115,35 +136,85 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // render loop
+  // render loop: 3D chase camera (three.js) or the classic 2D side view
   useEffect(() => {
     const canvas = canvasRef.current
-    const ctx = canvas.getContext('2d')
     const scene = createScene()
     let raf
     let last = performance.now()
+    let ctx = null
+    let r3d = null
+    let dead = false
+    let frames = 0
+    let checked = false
+    let watchStart = 0
+    if (gfx === '2d') ctx = canvas.getContext('2d')
+    else {
+      import('../game3d/index.js')
+        .then(({ createRenderer3D }) => {
+          if (dead) return
+          r3d = createRenderer3D(canvas, gfx)
+          watchStart = performance.now()
+        })
+        .catch((err) => {
+          console.error('3D view failed, using 2D', err)
+          if (!dead) {
+            setGfxNote('3D graphics are not available here, so the classic view is on.')
+            setGfx('2d')
+          }
+        })
+    }
     const loop = (t) => {
       const dt = Math.min(0.05, (t - last) / 1000)
       last = t
       const dpr = window.devicePixelRatio || 1
       const { width, height } = canvas.getBoundingClientRect()
-      const w = Math.round(width * dpr)
-      const h = Math.round(height * dpr)
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w
-        canvas.height = h
+      try {
+        if (ctx) {
+          const w = Math.round(width * dpr)
+          const h = Math.round(height * dpr)
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w
+            canvas.height = h
+          }
+          if (width && height) renderRace(ctx, scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
+        } else if (r3d && width && height) {
+          r3d.render(scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
+          // measure the frame rate between 3 s and 8 s (after shaders have compiled); step down once if this device is struggling
+          const since = t - watchStart
+          if (since > 3000 && !checked) {
+            frames++
+            if (since > 8000) {
+              checked = true
+              const fps = frames / 5
+              if (gfx === 'high' && fps < 22) {
+                setGfxNote('3D High was slow on this device, so 3D Low is on. You can change it at the top right.')
+                setGfx('low')
+              } else if (gfx === 'low' && fps < 10) {
+                setGfxNote('3D was too slow on this device, so the classic view is on. You can change it at the top right.')
+                setGfx('2d')
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error('render failed, using 2D', err)
+        setGfxNote('3D graphics hit a problem, so the classic view is on.')
+        setGfx('2d')
+        return
       }
-      if (width && height) renderRace(ctx, scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
       updateSound(scene, roomRef.current, idRef.current, serverNow(), dt)
       raf = requestAnimationFrame(loop)
     }
     unlockSound()
     raf = requestAnimationFrame(loop)
     return () => {
+      dead = true
       cancelAnimationFrame(raf)
+      r3d?.dispose()
       stopSound()
     }
-  }, [])
+  }, [gfx])
 
   const elapsed = Math.min(practice ? Infinity : RACE_SECONDS, Math.max(0, (finished ? me.finishedAt : sinceStart) / 1000))
   const wpm = elapsed > 0.5 ? Math.round(pos / 5 / (elapsed / 60)) : 0
@@ -212,12 +283,29 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
           >
             {soundOn ? '🔊 Sound' : '🔇 Muted'}
           </button>
+          <select
+            className="gfx-select"
+            value={gfx}
+            onChange={(e) => {
+              setGfxNote('')
+              setGfx(e.target.value)
+            }}
+            title="Graphics"
+            aria-label="Graphics quality"
+          >
+            {Object.entries(GFX_LABEL).map(([k, label]) => (
+              <option key={k} value={k} disabled={k !== '2d' && !hasWebGL2()}>
+                {label}
+              </option>
+            ))}
+          </select>
           <div className="room-chip">{room.code}</div>
         </div>
       </div>
 
       <div className="track-wrap">
-        <canvas ref={canvasRef} className="track-canvas" />
+        <canvas key={gfx} ref={canvasRef} className="track-canvas" />
+        {gfxNote && <div className="gfx-note">{gfxNote}</div>}
         <div className="minimap">
           {room.players.map((p, i) => (
             <div key={p.id} className="mm-lane">

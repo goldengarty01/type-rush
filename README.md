@@ -38,6 +38,7 @@ Every push to `main` runs `.github/workflows/pages.yml`, which lints, builds the
   - **Level practice:** 10 levels, from home-row words up to symbols and a two-paragraph endurance run. Each try gets a new random text. Reach the level's WPM and accuracy goal to pass; the first pass pays a reward ($10 up to $150) and unlocks the next level.
   - **Your own paragraph:** paste any text up to 10,000 words and type it untimed, with no reward. Curly quotes, dashes and accents are turned into plain keyboard characters.
 - **Leaderboard:** this week's (Monday to Sunday) top drivers by money won, then wins, then best WPM.
+- **Graphics:** races are shown from a 3D chase camera behind your car (three.js, WebGL 2). The menu at the top right of the race screen switches between **3D High**, **3D Low** and **Classic 2D** (the side view). If 3D High runs slowly, the game drops to 3D Low by itself, and to Classic 2D if 3D Low is still too slow or WebGL 2 is missing.
 
 Player data is saved in `server/data/db.json`. Profiles are keyed by driver name, with no passwords.
 
@@ -62,4 +63,16 @@ Player data is saved in `server/data/db.json`. Profiles are keyed by driver name
   - `christmas.js`: Christmas track: snow, aurora, ice crystals, snowmen, fairy lights, trees whose bells change colour
   - `scene.js`: race simulation, camera, frame assembly
   - `audio.js`: all sound, synthesized live with the Web Audio API: an engine voice per car type, sleigh bells, hoof beats and Santa's laugh, track ambience, countdown beeps and cheers
+- `src/game3d/`: the 3D chase-camera renderer (loaded only when a 3D mode is on). It reads the same race simulation as the 2D view (`stepRace` in `src/game/scene.js`).
+  - `index.js`: builds a track, places the vehicles, chase camera, particles, per-frame update
+  - `noise.js`: seeded gradient, fractal and cellular noise (JavaScript and GLSL), animated caustics
+  - `textures.js`: procedural texture sets (albedo, normal map, roughness map) for asphalt, grass, rock, snow, brick and more
+  - `materials.js`: fresnel rim light, subsurface scattering and water caustics injected into three's PBR materials
+  - `terrain.js`: heightmap with hydraulic erosion, drawn with geometric clipmaps and texture splatting
+  - `sky.js`: Rayleigh/Mie scattering sky, image-based lighting, stars, moon and aurora
+  - `water.js`: planar reflections for the canal, river, frozen river and wet city road
+  - `post.js`: SSAO ambient occlusion, volumetric height fog, crepuscular rays, bloom, ACES filmic tone mapping, FXAA
+  - `fx.js`: smoke and spray particles, wingtip vortices, shock diamonds, vapor cone, snow, name tags
+  - `vehicles.js`: 3D cars (bodies extruded from the 2D profiles), the F1 car, Santa's sleigh with reindeer, the six boats, Santa caps
+  - `worlds/`: one file per track. `city.js` lays out the blocks with wave function collapse and draws windows with interior mapping.
 - `src/screens/`: Login, Home, Lobby, Race, Practice, Garage, Leaderboard. Practice reuses the Race screen with a local solo room.

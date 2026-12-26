@@ -5,7 +5,7 @@ import { shade } from './world.js'
 
 // L length, H roof, r wheel radius, wb wheelbase, hood/deck/nose/tail heights,
 // cowl = windscreen base x, roofF/roofR roof ends, rw = rear-window base x.
-const SPECS = {
+export const SPECS = {
   hatch: { L: 4.0, H: 1.46, c: 0.16, r: 0.31, wb: 2.55, hood: 0.86, deck: 0.98, nose: 0.64, tail: 0.84, belt: 0.95, cowl: 0.7, roofF: 0.12, roofR: -1.2, rw: -1.92, pillar: -0.3 },
   sedan: { L: 4.85, H: 1.43, c: 0.16, r: 0.33, wb: 2.85, hood: 0.86, deck: 0.99, nose: 0.63, tail: 0.84, belt: 0.95, cowl: 0.68, roofF: 0.2, roofR: -0.95, rw: -1.45, pillar: -0.3 },
   muscle: { L: 4.8, H: 1.33, c: 0.17, r: 0.35, wb: 2.85, hood: 0.94, deck: 0.96, nose: 0.74, tail: 0.82, belt: 0.93, cowl: 0.55, roofF: 0.02, roofR: -0.95, rw: -1.5, pillar: -0.45, scoop: true, lip: true },
@@ -26,7 +26,7 @@ export const wheelInfo = (car) =>
     : car.type === 'sleigh' ? { r: 0.3, xs: [-2.7, -1.1] } // runners, not wheels
       : { r: SPECS[car.type].r, xs: [-SPECS[car.type].wb / 2 - 0.05, SPECS[car.type].wb / 2 - 0.05] }
 
-function bodyPath(ctx, s) {
+export function bodyPath(ctx, s) {
   const xr = -s.L / 2
   const xf = s.L / 2
   ctx.beginPath()
@@ -44,7 +44,7 @@ function bodyPath(ctx, s) {
   ctx.closePath()
 }
 
-function glassPath(ctx, s) {
+export function glassPath(ctx, s) {
   ctx.beginPath()
   ctx.moveTo(s.rw + 0.2, s.belt + 0.02)
   ctx.quadraticCurveTo(s.roofR - 0.08, s.H - 0.08, s.roofR + 0.06, s.H - 0.075)

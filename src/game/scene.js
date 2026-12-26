@@ -142,8 +142,12 @@ function cameraX(scene, myId, cssW, cssH) {
   return lo <= hi ? Math.min(Math.max(pref, lo), hi) : pref
 }
 
-/** Advances the race simulation one frame and draws it. Sizes are CSS pixels. */
-export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
+/**
+ * Advances the shared race simulation one frame (car positions, speeds, camera x).
+ * Both the 2D and the 3D renderer, and the sound, read scene.cars afterwards.
+ */
+export function stepRace(scene, room, myId, now, dt, cssW = 1200, cssH = 500) {
+  dt = Math.max(0, Math.min(0.1, dt || 0))
   scene.t += dt
   if (scene.startAt !== room.startAt) {
     scene.startAt = room.startAt
@@ -196,6 +200,14 @@ export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
   const offset = cameraX(scene, myId, cssW, cssH) - (follow?.x ?? START_X)
   scene.camOffset = scene.camX == null ? offset : scene.camOffset + (offset - scene.camOffset) * Math.min(1, dt * 3)
   scene.camX = (follow?.x ?? START_X) + scene.camOffset
+}
+
+/** Advances the race simulation one frame and draws it in 2D. Sizes are CSS pixels. */
+export function renderRace(ctx, scene, room, myId, now, dt, cssW, cssH, dpr) {
+  stepRace(scene, room, myId, now, dt, cssW, cssH)
+  const water = WATER_THEMES.has(room.theme)
+  const onIce = room.theme === 'iceriver'
+  const started = room.startAt && now >= room.startAt
 
   if (started && !scene.goFired) {
     scene.goFired = true
