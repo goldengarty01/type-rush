@@ -6,12 +6,20 @@ import { createScene, renderRace } from '../game/scene.js'
 
 const GFX_KEY = 'typerush:gfx'
 const GFX_LABEL = { high: '3D High', low: '3D Low', '2d': 'Classic 2D' }
+// checked once: every probe opens a WebGL context, and browsers keep only ~16 alive, closing the oldest,
+// which is the race's own 3D view (probing on every re-render made the view vanish about once a second)
+let webgl2Support = null
 function hasWebGL2() {
-  try {
-    return !!document.createElement('canvas').getContext('webgl2')
-  } catch {
-    return false
+  if (webgl2Support === null) {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2')
+      webgl2Support = !!gl
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    } catch {
+      webgl2Support = false
+    }
   }
+  return webgl2Support
 }
 function initialGfx() {
   const saved = localStorage.getItem(GFX_KEY)
