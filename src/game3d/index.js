@@ -75,6 +75,10 @@ export function createRenderer3D(canvas, quality = 'high') {
   const camOff = new THREE.Vector3(0, 3, 10)
   let goBurst = false
   let lastStart = null
+  // shaders compile in the background (KHR_parallel_shader_compile) before the first frame is drawn;
+  // compiling them inside the first frame froze the whole page for seconds
+  let ready = false
+  let warming = false
 
   function build(newTheme) {
     if (scene) {
@@ -84,6 +88,8 @@ export function createRenderer3D(canvas, quality = 'high') {
       sky?.dispose()
     }
     vehicles.clear()
+    ready = false
+    warming = false
     theme = newTheme
     look = LOOK3D[theme] || LOOK3D.f1
     scene = new THREE.Scene()
@@ -255,9 +261,9 @@ export function createRenderer3D(canvas, quality = 'high') {
       }
       // GO: tyre smoke / spray burst
       if (started && !goBurst) {
-        for (let k = 0; k < 40; k++) {
+        for (let k = 0; k < 18; k++) {
           if (water && !onIce) smoke.emit(X + (Math.random() - 0.5) * 2, 0.2, rearZ, { vz: 4, vy: 3, g: 8, size: 0.6, grow: 1.5, life: 1, alpha: 0.5, color: [0.95, 0.97, 1], spread: 1.2 })
-          else if (!v.sleigh) smoke.emit(X + (Math.random() < 0.5 ? -0.8 : 0.8), 0.2, rearZ - 0.5, { vz: 3, vy: 0.8, size: 0.8, grow: 3, life: 2.2, alpha: 0.4, color: [0.82, 0.82, 0.84], spread: 1 })
+          else if (!v.sleigh) smoke.emit(X + (Math.random() < 0.5 ? -0.8 : 0.8), 0.2, rearZ - 0.5, { vz: 3, vy: 0.8, size: 0.6, grow: 2, life: 1.6, alpha: 0.26, color: [0.82, 0.82, 0.84], spread: 1 })
         }
       }
       // wingtip vortices: spiralling condensation trails at speed
@@ -330,7 +336,19 @@ export function createRenderer3D(canvas, quality = 'high') {
     camera.updateMatrixWorld()
 
     // sun follows the action so shadows stay sharp near the cars
-    sun.target.position.set(target.x, 0, target.z - 18)
+    {
+      // move the shadow camera in whole shadow-map texels, so shadow edges don't crawl as the car drives
+      const texel = 110 / sun.shadow.mapSize.x
+      const f = sky.sunDir
+      const r = tmp.set(0, 1, 0).cross(f).normalize()
+      const u = tmp2.copy(f).cross(r).normalize()
+      const px = target.x
+      const pz = target.z - 18
+      const a = Math.round((px * r.x + pz * r.z) / texel) * texel
+      const b = Math.round((px * u.x + pz * u.z) / texel) * texel
+      const c0 = px * f.x + pz * f.z
+      sun.target.position.set(r.x * a + u.x * b + f.x * c0, r.y * a + u.y * b + f.y * c0, r.z * a + u.z * b + f.z * c0)
+    }
     sun.position.copy(sun.target.position).addScaledVector(sky.sunDir, 220)
     sun.target.updateMatrixWorld()
 
@@ -342,7 +360,34 @@ export function createRenderer3D(canvas, quality = 'high') {
     smoke.setScale(H, camera.fov)
     glowP.setScale(H, camera.fov)
 
+    if (!ready) {
+      if (!warming) {
+        warming = true
+        // include effects that start hidden (vapor cone, shock diamonds…), so they don't compile mid-race
+        const hidden = []
+        scene.traverse((o) => {
+          if (!o.visible) {
+            hidden.push(o)
+            o.visible = true
+          }
+        })
+        let job
+        try {
+          job = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera))
+        } catch (err) {
+          job = Promise.reject(err)
+        }
+        for (const o of hidden) o.visible = false
+        const builtFor = scene
+        const done = () => {
+          if (scene === builtFor) ready = true
+        }
+        job.then(done, done)
+      }
+      return false
+    }
     post.render(scene, camera, look.fog, t, sky.sunDir, sunColor)
+    return true
   }
 
   return {
@@ -357,6 +402,8 @@ export function createRenderer3D(canvas, quality = 'high') {
       post.dispose()
       clearMaterialCache()
       renderer.dispose()
+      // release the GPU context now: browsers keep only ~16 alive and silently kill the oldest, blanking a canvas
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
     },
   }
 }

@@ -79,7 +79,14 @@ export const TERRAIN = {
 }
 
 /** Builds the eroded, normalized heightmap for a theme. */
+const heightCache = new Map()
+/** Eroded heightmap per theme; cached, since erosion is the slowest part of loading a track. */
 export function buildHeightmap(theme, quality) {
+  const key = theme + ':' + quality
+  if (!heightCache.has(key)) heightCache.set(key, makeHeightmap(theme, quality))
+  return heightCache.get(key)
+}
+function makeHeightmap(theme, quality) {
   const T = TERRAIN[theme] || TERRAIN.f1
   const n = makeNoise2(theme.length * 31 + 7)
   const H = new Float32Array(S * S)

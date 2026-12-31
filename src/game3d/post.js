@@ -71,12 +71,14 @@ uniform float uAspect, uTime, uAO, uDensity, uFalloff, uFogBase, uFogFar, uSunSc
 uniform int uSteps;
 ${VIEWPOS}
 ${GLSL_NOISE}
+// NaN -> 0, +/-inf -> 14 (bit test: Direct3D compilers drop isnan()/isinf() as "cannot happen")
+float fin(float x){ uint b = floatBitsToUint(x); if ((b & 0x7f800000u) != 0x7f800000u) return clamp(x, 0.0, 14.0); return (b & 0x007fffffu) != 0u ? 0.0 : 14.0; }
+vec3 fin3(vec3 c){ return vec3(fin(c.r), fin(c.g), fin(c.b)); }
 float hg(float c, float g){ float g2 = g * g; return (1.0 - g2) / (12.566 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
 void main(){
   vec3 col = texture2D(tColor, vUv).rgb;
   // the sun disc can overflow half floats; keep every value finite so bloom cannot smear it
-  if (any(isnan(col)) || any(isinf(col))) col = vec3(14.0);
-  col = min(col, vec3(14.0));
+  col = fin3(col);
   float d = texture2D(tDepth, vUv).r;
   bool sky = d >= 0.99999;
   // ambient occlusion (blurred 5-tap)
@@ -93,7 +95,7 @@ void main(){
   vec3 rd = normalize(wp - uCamPos);
   float dist = sky ? uFogFar : min(length(wp - uCamPos), uFogFar);
   float stepL = dist / float(uSteps);
-  float jit = h21(gl_FragCoord.xy + fract(uTime) * 61.0);
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float T = 1.0;
   vec3 L = vec3(0.0);
   float ph = hg(dot(rd, uSunDir), 0.62);
@@ -130,8 +132,7 @@ void main(){
   // vignette
   vec2 q = vUv - 0.5;
   col *= 1.0 - dot(q, q) * 0.55;
-  if (any(isnan(col))) col = vec3(0.0);
-  gl_FragColor = vec4(min(col, vec3(14.0)), 1.0);
+  gl_FragColor = vec4(fin3(col), 1.0);
 }`
 
 export class Post {

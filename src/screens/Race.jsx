@@ -51,6 +51,8 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
   const [soundOn, setSoundOn] = useState(soundEnabled)
   const [gfx, setGfxState] = useState(initialGfx)
   const [gfxNote, setGfxNote] = useState('')
+  const [glEpoch, setGlEpoch] = useState(0)
+  const loadingRef = useRef(null)
   const setGfx = (g) => {
     localStorage.setItem(GFX_KEY, g)
     setGfxState(g)
@@ -142,12 +144,26 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
     const scene = createScene()
     let raf
     let last = performance.now()
+    let prevT = last
     let ctx = null
     let r3d = null
     let dead = false
-    let frames = 0
+    // frame-rate check: median frame time over 6 s of steady running (startup shader compiles, hidden tabs and
+    // covered windows don't count), so a short hitch can't swap the graphics mid-race
+    const frameMs = []
     let checked = false
     let watchStart = 0
+    let lostTimer = 0
+    let lostR3d = null
+    const onLost = (e) => {
+      e.preventDefault()
+      console.warn('WebGL context lost; restarting the 3D view')
+      lostR3d = r3d
+      r3d = null
+      clearTimeout(lostTimer)
+      lostTimer = setTimeout(() => !dead && setGlEpoch((n) => n + 1), 600)
+    }
+    canvas.addEventListener('webglcontextlost', onLost)
     if (gfx === '2d') ctx = canvas.getContext('2d')
     else {
       import('../game3d/index.js')
@@ -179,14 +195,24 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
           }
           if (width && height) renderRace(ctx, scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
         } else if (r3d && width && height) {
-          r3d.render(scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
-          // measure the frame rate between 3 s and 8 s (after shaders have compiled); step down once if this device is struggling
-          const since = t - watchStart
-          if (since > 3000 && !checked) {
-            frames++
-            if (since > 8000) {
+          const gap = t - prevT
+          prevT = t
+          const shown = r3d.render(scene, roomRef.current, idRef.current, serverNow(), dt, width, height, dpr)
+          if (loadingRef.current) loadingRef.current.hidden = shown
+          if (!shown) {
+            // still compiling shaders: don't count these frames toward the speed check
+            frameMs.length = 0
+            watchStart = t - 4000
+          } else if (!checked) {
+            if (document.hidden || gap > 250) {
+              // tab hidden, window covered or a long stall: start the measurement over
+              frameMs.length = 0
+              watchStart = Math.max(watchStart, t - 4000)
+            } else if (t - watchStart > 4000) frameMs.push(gap)
+            if (frameMs.length > 60 && t - watchStart > 10000) {
               checked = true
-              const fps = frames / 5
+              const sorted = [...frameMs].sort((a, b) => a - b)
+              const fps = 1000 / sorted[sorted.length >> 1]
               if (gfx === 'high' && fps < 22) {
                 setGfxNote('3D High was slow on this device, so 3D Low is on. You can change it at the top right.')
                 setGfx('low')
@@ -211,10 +237,18 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
     return () => {
       dead = true
       cancelAnimationFrame(raf)
-      r3d?.dispose()
+      clearTimeout(lostTimer)
+      canvas.removeEventListener('webglcontextlost', onLost)
+      for (const r of [r3d, lostR3d]) {
+        try {
+          r?.dispose()
+        } catch {
+          // a lost context can refuse cleanup; the browser frees it anyway
+        }
+      }
       stopSound()
     }
-  }, [gfx])
+  }, [gfx, glEpoch])
 
   const elapsed = Math.min(practice ? Infinity : RACE_SECONDS, Math.max(0, (finished ? me.finishedAt : sinceStart) / 1000))
   const wpm = elapsed > 0.5 ? Math.round(pos / 5 / (elapsed / 60)) : 0
@@ -304,7 +338,12 @@ export default function Race({ room, onLeave, myId = socket.id, onProgress = nul
       </div>
 
       <div className="track-wrap">
-        <canvas key={gfx} ref={canvasRef} className="track-canvas" />
+        <canvas key={gfx + glEpoch} ref={canvasRef} className="track-canvas" />
+        {gfx !== '2d' && (
+          <div ref={loadingRef} className="gfx-loading">
+            Loading track…
+          </div>
+        )}
         {gfxNote && <div className="gfx-note">{gfxNote}</div>}
         <div className="minimap">
           {room.players.map((p, i) => (

@@ -228,6 +228,12 @@ h3 { font-size: 16px; text-transform: uppercase; letter-spacing: 0.06em; font-st
 .room-chip { font-family: ui-monospace, Consolas, monospace; font-weight: 800; letter-spacing: 0.15em; color: var(--muted); }
 
 .track-wrap { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.gfx-loading {
+  position: absolute; left: 0; right: 0; top: 0; height: min(420px, 52vh); display: grid; place-items: center;
+  background: radial-gradient(ellipse at center, #22303f, #0e141b); color: #cfd8e3; font-weight: 600; letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.gfx-loading[hidden] { display: none; }
 .track-canvas { display: block; width: 100%; height: min(420px, 52vh); background: #1d2a1d; }
 
 .minimap {

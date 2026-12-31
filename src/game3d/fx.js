@@ -7,9 +7,15 @@ import { GLSL_NOISE } from './noise.js'
 
 const PVS = /* glsl */ `
 attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
-varying float vA; varying vec3 vC; uniform float uScale;
-void main(){ vA = aAlpha; vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv; gl_PointSize = aSize * uScale / max(0.5, -mv.z); }`
+varying float vA; varying vec3 vC; uniform float uScale, uMaxPx;
+void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float z = -mv.z;
+  // fade puffs out before they reach the lens, and cap their size: smoke drifting into the chase camera
+  // used to become screen-filling sprites, whose overdraw lagged the GPU until the driver reset it
+  vA = aAlpha * smoothstep(1.5, 5.0, z);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = vA <= 0.0 ? 0.0 : min(aSize * uScale / max(1.5, z), uMaxPx);
+  if (vA <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`
 const PFS = /* glsl */ `
 varying float vA; varying vec3 vC; uniform float uSoft;
 void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0; if (d > 1.0) discard;
@@ -42,7 +48,7 @@ export class Particles {
     const mat = new THREE.ShaderMaterial({
       vertexShader: PVS,
       fragmentShader: PFS,
-      uniforms: { uScale: { value: 600 }, uSoft: { value: additive ? 2.0 : 1.3 } },
+      uniforms: { uScale: { value: 600 }, uMaxPx: { value: 120 }, uSoft: { value: additive ? 2.0 : 1.3 } },
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.CustomBlending,
@@ -112,6 +118,7 @@ export class Particles {
 
   setScale(h, fov) {
     this.points.material.uniforms.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)))
+    this.points.material.uniforms.uMaxPx.value = Math.max(24, h * 0.2)
   }
 
   dispose() {
