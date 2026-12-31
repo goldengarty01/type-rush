@@ -43,7 +43,7 @@ function gothicWindow(g, x, y, w, h, frame, glass) {
   g.fill()
 }
 
-export function palazzoSprite(seed) {
+function palazzoSprite(seed) {
   const w = LOT - 1 - (seed % 3) * 0.8
   const h = 9.5 + rand(seed, 2) * 5.5
   const H = h + 2
